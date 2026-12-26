@@ -1,40 +1,28 @@
 import PetaCore
 import SwiftUI
 
-private enum Horario: Hashable, CaseIterable {
-    case actual, fijo, diaSiDiaNo, semanaSiSemanaNo
-
-    var texto: String {
-        switch self {
-        case .actual: "Dejar mi rutina como está"
-        case .fijo: "Los mismos días cada semana"
-        case .diaSiDiaNo: "Un día trabajo y otro descanso"
-        case .semanaSiSemanaNo: "Una semana libre y otra trabajando"
-        }
-    }
-}
-
 private struct Levantado {
     var kg = ""
     var reps = ""
     var sensacion = Sensacion.justo
 }
 
-/// El test que adapta el plan: horario, resistencia, lo que no se puede hacer, pesos y ritmo de subida.
+/// El test que adapta el plan: objetivo, horario, resistencia, lo que no se puede, pesos y ritmo de subida.
 struct AjusteView: View {
     @Environment(Modelo.self) private var modelo
     @Environment(\.dismiss) private var cerrar
     @State private var paso: Int
+    @State private var objetivo: Objetivo
     @State private var horario: Horario
-    @State private var turno: Turno
-    @State private var libre: Bool
-    @State private var hora: Date
+    /// Si hoy (o esta semana) toca trabajar, para los turnos alternos.
+    @State private var trabajaAhora: Bool
     @State private var condicion: Condicion
     @State private var resistencia: [String: String]
     @State private var levantado: [String: Levantado] = [:]
     private let original: Condicion
 
-    private static let pasos = ["Tu horario", "Tu resistencia", "Lo que no puedes", "Tus pesos", "Cuándo subir"]
+    private static let pasos = ["Tu objetivo", "Tus días", "Tu resistencia", "Lo que no puedes", "Tus pesos",
+                                "Cuándo subir"]
     private static let pruebas: [(id: String, texto: String, unidad: String)] = [
         ("flexiones", "Flexiones seguidas bien hechas", "reps"),
         ("sentadilla", "Sentadillas sin peso seguidas", "reps"),
@@ -42,38 +30,27 @@ struct AjusteView: View {
         ("dominadas", "Dominadas seguidas", "reps"),
     ]
 
-    init(estado: Estado, paso: Int = 0, demo: Bool = false) {
-        let guardado = estado.turno
-        var turno = guardado ?? Turno()
-        let horario: Horario = switch guardado?.tipo {
-        case .fijo?: .fijo
-        case .diaSiDiaNo?: .diaSiDiaNo
-        case .semanaSiSemanaNo?: .semanaSiSemanaNo
-        case nil: demo ? .diaSiDiaNo : estado.rutina.isEmpty ? .fijo : .actual
+    init(estado: Estado, paso: Int = 0) {
+        var horario = estado.horario ?? Horario()
+        if estado.horario == nil, !estado.rutina.isEmpty {
+            horario.sesiones = min(max(estado.rutina.count, 2), 6)
+            horario.minutos = estado.rutina[0].duracionMin
         }
-        var libre = true
         let calendario = Calendar.current
-        if let guardado {
-            if guardado.tipo == .diaSiDiaNo {
-                libre = guardado.toca(.now, calendario: calendario)?.grupo != .cardio
-                    && guardado.toca(.now, calendario: calendario) != nil
-            } else if guardado.tipo == .semanaSiSemanaNo {
-                libre = guardado.libre(.now, calendario)
-            }
-        } else if let dia = estado.rutina.first {
-            turno.hora = dia.hora
-            turno.minuto = dia.minuto
-            turno.minutosLibre = dia.duracionMin
-            turno.diasLibre = Set(estado.rutina.map(\.diaSemana))
+        var ahora = true
+        if horario.trabajo == .diaSiDiaNo {
+            ahora = horario.trabaja(.now, calendario)
+        } else if horario.trabajo == .semanaSiSemanaNo,
+                  let base = calendario.dateInterval(of: .weekOfYear, for: horario.anclaTrabajo)?.start,
+                  let semana = calendario.dateInterval(of: .weekOfYear, for: .now)?.start {
+            ahora = (calendario.dateComponents([.day], from: base, to: semana).day ?? 0) / 7 % 2 == 0
         }
         let condicion = estado.condicion ?? Condicion()
         original = condicion
         _paso = State(initialValue: paso)
+        _objetivo = State(initialValue: estado.perfil?.objetivo ?? .mantener)
         _horario = State(initialValue: horario)
-        _turno = State(initialValue: turno)
-        _libre = State(initialValue: libre)
-        _hora = State(initialValue: calendario.date(bySettingHour: turno.hora, minute: turno.minuto,
-                                                    second: 0, of: .now) ?? .now)
+        _trabajaAhora = State(initialValue: ahora)
         _condicion = State(initialValue: condicion)
         _resistencia = State(initialValue: [
             "flexiones": condicion.flexiones.map(String.init) ?? "",
@@ -95,10 +72,11 @@ struct AjusteView: View {
                         .listRowInsets(EdgeInsets())
                 }
                 switch paso {
-                case 0: pasoHorario
-                case 1: pasoResistencia
-                case 2: pasoMolestias
-                case 3: pasoPesos
+                case 0: pasoObjetivo
+                case 1: pasoDias
+                case 2: pasoResistencia
+                case 3: pasoMolestias
+                case 4: pasoPesos
                 default: pasoRitmo
                 }
             }
@@ -132,41 +110,107 @@ struct AjusteView: View {
 
     // MARK: Pasos
 
-    @ViewBuilder private var pasoHorario: some View {
-        Section("¿Cómo son tus días?") {
-            Picker("Horario", selection: $horario.animation()) {
-                ForEach(Horario.allCases.filter { $0 != .actual || !modelo.estado.rutina.isEmpty }, id: \.self) {
-                    Text($0.texto)
+    @ViewBuilder private var pasoObjetivo: some View {
+        Section("¿Qué buscas?") {
+            Picker("Objetivo", selection: $objetivo) {
+                ForEach(Objetivo.allCases, id: \.self) { opcion in
+                    VStack(alignment: .leading) {
+                        Text(opcion.texto).font(.headline)
+                        Text(opcion.rutina).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             .pickerStyle(.inline)
             .labelsHidden()
         }
-        if horario != .actual {
-            Section {
-                switch horario {
-                case .diaSiDiaNo:
-                    Toggle("Hoy descanso del trabajo", isOn: $libre)
-                    Toggle("Cardio corto los días que trabajo", isOn: $turno.entrenaTrabajando.animation())
-                case .semanaSiSemanaNo:
-                    Toggle("Esta semana es la libre", isOn: $libre)
-                    dias("Entreno en la semana libre", $turno.diasLibre)
-                    dias("Entreno en la semana de trabajo", $turno.diasTrabajo)
-                default:
-                    dias("Entreno estos días", $turno.diasLibre)
-                }
+        Section {
+            Stepper("\(horario.sesiones) entrenos por semana", value: $horario.sesiones, in: 2...6)
+            Stepper("\(horario.minutos) min cada uno", value: $horario.minutos, in: 15...90, step: 5)
+            Picker("Reparto", selection: $horario.reparto) {
+                Text("Automático").tag(Turno.Reparto?.none)
+                ForEach(Turno.Reparto.allCases, id: \.self) { Text($0.texto).tag(Turno.Reparto?.some($0)) }
             }
-            Section("Sesiones") {
-                DatePicker("Hora", selection: $hora, displayedComponents: .hourAndMinute)
-                Stepper("\(turno.minutosLibre) min", value: $turno.minutosLibre, in: 15...120, step: 5)
-                if horario == .semanaSiSemanaNo || (horario == .diaSiDiaNo && turno.entrenaTrabajando) {
-                    Stepper("Trabajando: \(turno.minutosTrabajo) min", value: $turno.minutosTrabajo, in: 10...90, step: 5)
-                }
-                Picker("Reparto", selection: $turno.reparto) {
-                    ForEach(Turno.Reparto.allCases, id: \.self) { Text($0.texto) }
-                }
+        } footer: {
+            Text("Con esas sesiones: \(horario.repartoEfectivo.texto.lowercased()).")
+        }
+    }
+
+    @ViewBuilder private var pasoDias: some View {
+        Section("Escuela") {
+            dias("Voy a clase", $horario.diasEscuela)
+            if !horario.diasEscuela.isEmpty {
+                hora("Entro a las", $horario.entrada)
+                hora("Salgo a las", $horario.salida)
+                hora("Ya he comido a las", $horario.comido)
             }
         }
+        Section {
+            Picker("Trabajo", selection: $horario.trabajo.animation()) {
+                ForEach(PatronTrabajo.allCases, id: \.self) { Text($0.texto) }
+            }
+            switch horario.trabajo {
+            case .diasFijos:
+                dias("Trabajo", $horario.diasTrabajo)
+            case .diaSiDiaNo:
+                Toggle("Hoy trabajo", isOn: $trabajaAhora)
+            case .semanaSiSemanaNo:
+                Toggle("Esta semana trabajo", isOn: $trabajaAhora)
+                dias("Días que trabajo esa semana", $horario.diasTrabajo)
+            case .aviso, .ninguno:
+                EmptyView()
+            }
+            if horario.trabajo != .ninguno {
+                Toggle("Puedo entrenar los días que trabajo", isOn: $horario.entrenaTrabajando.animation())
+                if horario.entrenaTrabajando {
+                    hora("A las", $horario.horaTrabajando)
+                    Stepper("\(horario.minutosTrabajando) min", value: $horario.minutosTrabajando, in: 10...60, step: 5)
+                }
+            }
+        } header: {
+            Text("Trabajo")
+        } footer: {
+            if horario.trabajo == .aviso {
+                Text("En cuanto lo sepas, toca «Mañana trabajo» en la pantalla de inicio y el plan se recoloca.")
+            }
+        }
+        Section("Días libres y vacaciones") {
+            Picker("Prefiero entrenar", selection: $horario.porLaMañana) {
+                Text("Por la mañana").tag(true)
+                Text("Por la tarde").tag(false)
+            }
+            hora("Me levanto a las", $horario.despertar)
+        }
+        Section {
+            ForEach($horario.vacaciones) { $periodo in
+                DatePicker("Desde", selection: $periodo.desde, displayedComponents: .date)
+                DatePicker("Hasta", selection: $periodo.hasta, in: periodo.desde..., displayedComponents: .date)
+                Button("Quitar estas vacaciones", role: .destructive) {
+                    horario.vacaciones.removeAll { $0.id == periodo.id }
+                }
+            }
+            Button("Añadir vacaciones", systemImage: "sun.max") {
+                horario.vacaciones.append(Vacaciones(desde: .now, hasta: .now.addingTimeInterval(7 * 86_400)))
+            }
+        } header: {
+            Text("Vacaciones")
+        }
+        Section {
+            dias("Me peso", $horario.diasPesaje)
+        } footer: {
+            Text("Dos veces por semana basta para ver la tendencia: al levantarte, después del baño y sin desayunar.")
+        }
+    }
+
+    private func hora(_ titulo: String, _ minutos: Binding<Int>) -> some View {
+        DatePicker(titulo, selection: Binding(
+            get: {
+                modelo.calendario.date(bySettingHour: minutos.wrappedValue / 60, minute: minutos.wrappedValue % 60,
+                                       second: 0, of: .now) ?? .now
+            },
+            set: {
+                let c = modelo.calendario.dateComponents([.hour, .minute], from: $0)
+                minutos.wrappedValue = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+            }), displayedComponents: .hourAndMinute)
     }
 
     private func dias(_ titulo: String, _ elegidos: Binding<Set<Int>>) -> some View {
@@ -289,6 +333,7 @@ struct AjusteView: View {
         condicion.sentadillas = Int(resistencia["sentadilla"] ?? "")
         condicion.plancha = Int(resistencia["plancha"] ?? "")
         condicion.dominadas = Int(resistencia["dominadas"] ?? "")
+        condicion.fecha = .now
         for (id, dato) in levantado {
             guard let kg = Double(dato.kg.replacingOccurrences(of: ",", with: ".")), (0.5...500).contains(kg),
                   let reps = Int(dato.reps), (1...50).contains(reps) else {
@@ -301,17 +346,13 @@ struct AjusteView: View {
                 condicion.marcas[id] = Marca(pesoKg: kg, reps: reps, sensacion: dato.sensacion, fecha: .now)
             }
         }
-        var nuevo: Turno?
-        if horario != .actual {
-            let c = modelo.calendario.dateComponents([.hour, .minute], from: hora)
-            turno.hora = c.hour ?? 18
-            turno.minuto = c.minute ?? 0
-            turno.tipo = horario == .fijo ? .fijo : horario == .diaSiDiaNo ? .diaSiDiaNo : .semanaSiSemanaNo
-            let salto = horario == .diaSiDiaNo ? 1 : 7
-            turno.ancla = modelo.calendario.date(byAdding: .day, value: libre ? 0 : salto, to: .now) ?? .now
-            nuevo = turno
+        let calendario = modelo.calendario
+        if horario.trabajo == .diaSiDiaNo {
+            horario.anclaTrabajo = calendario.date(byAdding: .day, value: trabajaAhora ? 0 : 1, to: .now) ?? .now
+        } else if horario.trabajo == .semanaSiSemanaNo {
+            horario.anclaTrabajo = calendario.date(byAdding: .day, value: trabajaAhora ? 0 : 7, to: .now) ?? .now
         }
-        modelo.ajustar(condicion, turno: horario == .actual ? modelo.estado.turno : nuevo)
+        modelo.ajustar(condicion, horario: horario, objetivo: objetivo)
         cerrar()
     }
 }
@@ -382,5 +423,53 @@ struct MarcaView: View {
             }
         }
         .presentationDetents([.medium])
+    }
+}
+
+/// Elegir otro ejercicio que trabaje lo mismo.
+struct CambiarView: View {
+    @Environment(Modelo.self) private var modelo
+    @Environment(\.dismiss) private var cerrar
+    let ejercicioId: String
+
+    var body: some View {
+        let alternativas = Catalogo.alternativas(a: ejercicioId,
+                                                 inventario: modelo.estado[inventario: modelo.estado.lugar],
+                                                 condicion: modelo.estado.condicion ?? Condicion())
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(alternativas) { otro in
+                        Button {
+                            modelo.sustituir(ejercicioId, por: otro.id)
+                            cerrar()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Muneco(ejercicioId: otro.id, animado: true, color: otro.patron.color)
+                                    .frame(width: 60, height: 60)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(otro.nombre).font(.headline)
+                                    Text(Guia.de(otro.id)?.musculos.joined(separator: " · ") ?? "")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                } header: {
+                    Text("En lugar de \(Catalogo.ejercicio(ejercicioId)?.nombre.lowercased() ?? "este")")
+                } footer: {
+                    Text(alternativas.isEmpty ? "No hay otro con tu equipo." : "Se usará también en tus próximas rutinas.")
+                }
+            }
+            .navigationTitle("Cambiar ejercicio")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { cerrar() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

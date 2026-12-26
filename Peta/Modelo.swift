@@ -69,12 +69,33 @@ final class Modelo {
 
     // MARK: Calendario
 
+    var edad: Int {
+        estado.perfil?.edad(en: .now, calendario: calendario) ?? 30
+    }
+
+    var objetivo: Objetivo {
+        estado.perfil?.objetivo ?? .mantener
+    }
+
+    /// Las próximas dos semanas; vacío sin horario.
+    var planDias: [DiaPlan] {
+        guard let horario = estado.horario else { return [] }
+        return Planificador.plan(horario, entrenos: estado.entrenos, bloqueos: estado.bloqueos, edad: edad,
+                                 hoy: .now, calendario: calendario)
+    }
+
     var sesiones: [Sesion] {
-        let motor = Motor(calendario: calendario)
-        if let turno = estado.turno {
-            return motor.planificar(turno, bloqueos: estado.bloqueos, hoy: .now)
-        }
-        return motor.planificar(estado.rutina, bloqueos: estado.bloqueos, hoy: .now)
+        if estado.horario != nil { return planDias.compactMap { $0.sesion(calendario) } }
+        return Motor(calendario: calendario).planificar(estado.rutina, bloqueos: estado.bloqueos, hoy: .now)
+    }
+
+    var consejos: [Consejo] {
+        Revision.consejos(estado, hoy: .now, calendario: calendario)
+    }
+
+    /// Cambia el tipo de un día a mano; `nil` vuelve a lo que diga el horario.
+    func marcar(dia: Date, como tipo: TipoDia?) {
+        cambiar { $0.horario?.marcados[Horario.clave(dia, calendario)] = tipo }
     }
 
     func entrenado(el dia: Date) -> Bool {
@@ -104,16 +125,40 @@ final class Modelo {
     func aplicar(_ plantilla: Plantilla, hora: Int, minuto: Int, duracion: Int) {
         cambiar {
             $0.rutina = plantilla.rutina(hora: hora, minuto: minuto, duracionMin: duracion)
-            $0.turno = nil
         }
     }
 
     // MARK: Adaptación
 
-    func ajustar(_ condicion: Condicion, turno: Turno?) {
+    func ajustar(_ condicion: Condicion, horario: Horario, objetivo: Objetivo) {
         cambiar {
             $0.condicion = condicion
-            $0.turno = turno
+            $0.horario = horario
+            $0.perfil?.objetivo = objetivo
+        }
+    }
+
+    /// Usar siempre `nuevo` donde tocaría `original`; si el entreno en curso aún no lo ha empezado, también ahí.
+    func sustituir(_ original: String, por nuevo: String) {
+        cambiar { estado in
+            var condicion = estado.condicion ?? Condicion()
+            var cambios = condicion.sustituciones ?? [:]
+            // Deshacer un cambio anterior en vez de encadenarlos.
+            if let previo = cambios.first(where: { $0.value == original })?.key {
+                cambios[previo] = previo == nuevo ? nil : nuevo
+            } else {
+                cambios[original] = nuevo
+            }
+            condicion.sustituciones = cambios
+            estado.condicion = condicion
+            guard let curso = estado.enCurso,
+                  let i = curso.plan.firstIndex(where: { $0.ejercicioId == original }), curso.hechas[i].isEmpty,
+                  !curso.plan.contains(where: { $0.ejercicioId == nuevo }),
+                  let paso = Generador.paso(nuevo, series: curso.plan[i].series, minutos: 45,
+                                            inventario: estado[inventario: curso.lugar], historial: estado.entrenos,
+                                            condicion: condicion, objetivo: estado.perfil?.objetivo ?? .mantener)
+            else { return }
+            estado.enCurso?.plan[i] = paso
         }
     }
 
@@ -186,7 +231,7 @@ final class Modelo {
     func plan(_ grupo: Grupo, minutos: Int) -> [EjercicioPlan] {
         Generador.generar(grupo: grupo, minutos: minutos,
                           inventario: estado[inventario: estado.lugar], historial: estado.entrenos,
-                          condicion: estado.condicion ?? Condicion())
+                          condicion: estado.condicion ?? Condicion(), objetivo: objetivo)
     }
 
     func preparar(_ grupo: Grupo, minutos: Int) {
@@ -275,6 +320,7 @@ final class Modelo {
         WidgetCenter.shared.reloadAllTimelines()
 
         Avisos.programar(actual.proximos, activos: estado.avisos)
+        Avisos.programarDias(planDias, activos: estado.avisos, calendario: calendario)
         Avisos.descanso(hasta: estado.avisos ? estado.enCurso?.finDescanso : nil)
         Directo.mostrar(contenidoDirecto)
     }

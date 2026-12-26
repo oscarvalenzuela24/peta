@@ -153,7 +153,9 @@ public struct MetricasCuerpo: Sendable, Equatable {
             : 10 * peso + 6.25 * perfil.alturaCm - 5 * edad + (hombre ? 5 : -161))
         gastoDiario = tmb * perfil.actividad.factor
         // Nunca por debajo del metabolismo basal.
-        caloriasObjetivo = max(gastoDiario * perfil.objetivo.ajusteCalorico, tmb)
+        // A un menor no se le pone déficit.
+        let ajuste = edad < 18 ? max(perfil.objetivo.ajusteCalorico, 1) : perfil.objetivo.ajusteCalorico
+        caloriasObjetivo = max(gastoDiario * ajuste, tmb)
         proteinaG = peso * perfil.objetivo.proteinaPorKg
     }
 }

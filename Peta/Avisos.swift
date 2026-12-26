@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import PetaCore
 import UserNotifications
 
 /// Notificaciones locales: no necesitan cuenta de pago.
@@ -22,6 +23,35 @@ enum Avisos {
             let fecha = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: cuando)
             centro.add(UNNotificationRequest(identifier: "sesion-\(i)", content: contenido,
                                              trigger: UNCalendarNotificationTrigger(dateMatching: fecha, repeats: false)))
+        }
+    }
+
+    /// Levantarse los días sin clase con entreno por la mañana, y pesarse.
+    static func programarDias(_ dias: [DiaPlan], activos: Bool, calendario: Calendar) {
+        let centro = UNUserNotificationCenter.current()
+        centro.removePendingNotificationRequests(withIdentifiers: (0..<14).flatMap { ["despertar-\($0)", "peso-\($0)"] })
+        guard activos else { return }
+        func programar(_ id: String, _ dia: DiaPlan, _ minuto: Int, _ titulo: String, _ texto: String) {
+            guard let cuando = calendario.date(bySettingHour: minuto / 60, minute: minuto % 60, second: 0, of: dia.fecha),
+                  cuando > .now else { return }
+            let contenido = UNMutableNotificationContent()
+            contenido.title = titulo
+            contenido.body = texto
+            contenido.sound = .default
+            let fecha = calendario.dateComponents([.year, .month, .day, .hour, .minute], from: cuando)
+            centro.add(UNNotificationRequest(identifier: id, content: contenido,
+                                             trigger: UNCalendarNotificationTrigger(dateMatching: fecha, repeats: false)))
+        }
+        for (i, dia) in dias.prefix(14).enumerated() {
+            guard let despertar = dia.despertar else { continue }
+            if let grupo = dia.grupo, let hora = dia.hora, dia.tipo == .libre || dia.tipo == .vacaciones, hora < 12 * 60 {
+                programar("despertar-\(i)", dia, despertar, "Arriba",
+                          "Hoy toca \(grupo.texto.lowercased()) a las \(Planificador.reloj(hora))")
+            }
+            if dia.pesarse {
+                programar("peso-\(i)", dia, despertar + 5, "Toca pesarte",
+                          "Después de ir al baño y antes de desayunar")
+            }
         }
     }
 

@@ -79,6 +79,7 @@ struct EjercicioView: View {
     @Environment(Modelo.self) private var modelo
     let ejercicioId: String
     @State private var apuntando = false
+    @State private var cambiando = false
 
     var body: some View {
         let ejercicio = Catalogo.ejercicio(ejercicioId)
@@ -149,6 +150,7 @@ struct EjercicioView: View {
         .fondoApp(color)
         .navigationTitle(ejercicio?.nombre ?? "Ejercicio")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $cambiando) { CambiarView(ejercicioId: ejercicioId) }
         .sheet(isPresented: $apuntando) {
             if let ejercicio {
                 MarcaView(ejercicio: ejercicio, marca: modelo.estado.condicion?.marcas[ejercicioId])
@@ -173,6 +175,8 @@ struct EjercicioView: View {
                 }
                 .buttonStyle(.glass)
             }
+            Button("Cambiar por otro", systemImage: "arrow.triangle.2.circlepath") { cambiando = true }
+                .buttonStyle(.glass)
             Toggle("No puedo hacerlo o me molesta", isOn: Binding(
                 get: { modelo.estado.condicion?.excluidos.contains(ejercicio.id) ?? false },
                 set: { modelo.excluir(ejercicio.id, $0) }))

@@ -45,6 +45,10 @@ public struct Condicion: Codable, Sendable, Equatable {
     public var excluidos: Set<String> = []
     public var marcas: [String: Marca] = [:]
     public var ritmo = Ritmo.normal
+    /// Ejercicios cambiados por otro. Opcional para poder leer lo guardado antes.
+    public var sustituciones: [String: String]?
+    /// Cuándo se hizo el test.
+    public var fecha: Date?
 
     public init() {}
 
@@ -57,6 +61,9 @@ public struct Condicion: Codable, Sendable, Equatable {
             if flexiones < 10 { lista.insert("fondos") }
         }
         if let dominadas, dominadas < 3 { lista.insert("dominadas") }
+        // Las versiones fáciles solo cuando hacen falta.
+        if (flexiones ?? 100) >= 10 { lista.insert("flexiones-inclinadas") }
+        if (dominadas ?? 100) >= 8 { lista.insert("dominadas-negativas") }
         return lista
     }
 
@@ -68,6 +75,8 @@ public struct Condicion: Codable, Sendable, Equatable {
         case "sentadilla", "sentadilla-trx", "puente": sentadillas
         case "zancada": sentadillas.map { Int(Double($0) * 0.6) }
         case "dominadas": dominadas
+        case "flexiones-inclinadas": flexiones.map { Int(Double($0) * 1.5) + 2 }
+        case "dominadas-negativas": 6
         case "plancha": plancha
         default: nil
         }

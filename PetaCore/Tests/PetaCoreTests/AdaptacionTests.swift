@@ -64,34 +64,6 @@ private func propuesta(_ historial: [Entreno], _ condicion: Condicion = Condicio
     #expect(flexiones?.repsMax == 4)
 }
 
-@Test func turnoDiaSiDiaNo() {
-    var turno = Turno()
-    turno.ancla = dia(21)
-    turno.reparto = .torsoPierna
-    let motor = Motor(calendario: calendario)
-    let sesiones = motor.planificar(turno, bloqueos: [], hoy: dia(21), semanas: 1)
-    #expect(sesiones.map { calendario.component(.day, from: $0.inicio!) } == [21, 23, 25, 27])
-    #expect(sesiones[0].plan.grupo != sesiones[1].plan.grupo)
-    #expect(sesiones[0].plan.grupo == sesiones[2].plan.grupo)
-    #expect(Set(sesiones.map(\.id)).count == 4)
-
-    turno.entrenaTrabajando = true
-    #expect(turno.toca(dia(22), calendario: calendario)?.grupo == .cardio)
-    #expect(turno.toca(dia(20), calendario: calendario)?.grupo == .cardio)
-}
-
-@Test func turnoSemanaSiSemanaNo() {
-    var turno = Turno()
-    turno.tipo = .semanaSiSemanaNo
-    turno.ancla = dia(21)
-    #expect(turno.toca(dia(21), calendario: calendario)?.minutos == 45)
-    #expect(turno.toca(dia(22), calendario: calendario) == nil)
-    #expect(turno.toca(dia(29), calendario: calendario)?.minutos == 20)
-    #expect(turno.toca(dia(28), calendario: calendario) == nil)
-    #expect(turno.toca(dia(14), calendario: calendario) == nil)
-    #expect(turno.toca(dia(15), calendario: calendario)?.minutos == 20)
-}
-
 @Test func laSensacionSeGuardaConElEntreno() {
     let plan = Generador.generar(grupo: .pierna, minutos: 20, inventario: Inventario(), historial: [])
     var curso = EnCurso(inicio: dia(21), grupo: .pierna, lugar: .casa, plan: plan)

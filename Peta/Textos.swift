@@ -18,6 +18,51 @@ extension Objetivo {
     }
 }
 
+extension Objetivo {
+    /// Qué le hace a la rutina.
+    var rutina: String {
+        switch self {
+        case .perderGrasa: "10–15 repeticiones, descansos cortos y cardio al final."
+        case .mantener: "8–12 repeticiones, equilibrado."
+        case .ganarMusculo: "8–12 repeticiones, más series y descansos largos."
+        }
+    }
+}
+
+extension PatronTrabajo {
+    var texto: String {
+        switch self {
+        case .aviso: "Varía: aviso yo"
+        case .ninguno: "No trabajo"
+        case .diasFijos: "Días fijos"
+        case .diaSiDiaNo: "Un día sí y otro no"
+        case .semanaSiSemanaNo: "Una semana sí y otra no"
+        }
+    }
+}
+
+extension TipoDia {
+    var texto: String {
+        switch self {
+        case .escuela: "Escuela"
+        case .trabajo: "Trabajo"
+        case .libre: "Libre"
+        case .vacaciones: "Vacaciones"
+        case .descanso: "No puedo"
+        }
+    }
+
+    var simbolo: String {
+        switch self {
+        case .escuela: "graduationcap.fill"
+        case .trabajo: "briefcase.fill"
+        case .libre: "house.fill"
+        case .vacaciones: "sun.max.fill"
+        case .descanso: "nosign"
+        }
+    }
+}
+
 extension Lugar {
     var texto: String { rawValue.capitalized }
 }

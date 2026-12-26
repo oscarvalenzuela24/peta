@@ -22,10 +22,12 @@ struct HoyView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    if modelo.estado.condicion == nil {
+                    if modelo.estado.condicion == nil || modelo.estado.horario == nil {
                         TarjetaTest().aparecer(0)
                     }
                     TarjetaProximo(sesion: siguiente).aparecer(0)
+                    TarjetaDia().aparecer(1)
+                    TarjetaRevision(consejos: modelo.consejos.filter { $0.tono == .ojo }).aparecer(1)
                     TarjetaSemana().aparecer(1)
                     TarjetaCuerpo().aparecer(2)
                     TarjetaNutricion().aparecer(3)
@@ -59,7 +61,7 @@ private struct TarjetaTest: View {
                     .background(Tema.menta, in: .circle)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Adapta Peta a ti").font(.headline)
-                    Text("Tu turno, tus fuerzas y lo que no puedes hacer. Dos minutos.")
+                    Text("Tu horario, tu objetivo y tus fuerzas. Tres minutos.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.leading)

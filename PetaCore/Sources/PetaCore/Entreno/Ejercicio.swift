@@ -62,6 +62,7 @@ public enum Catalogo {
         Ejercicio("press-inclinado", "Press inclinado con mancuernas", .empujeHorizontal, [.mancuernas, .bancoInclinable], .mancuernas),
         Ejercicio("fondos", "Fondos en paralelas", .empujeHorizontal, [.torre]),
         Ejercicio("flexiones", "Flexiones", .empujeHorizontal),
+        Ejercicio("flexiones-inclinadas", "Flexiones inclinadas en banco", .empujeHorizontal, [.bancoInclinable]),
         Ejercicio("militar", "Press militar con barra", .empujeVertical, [.barra], .barra),
         Ejercicio("press-hombro", "Press de hombro con mancuernas", .empujeVertical, [.mancuernas], .mancuernas),
         Ejercicio("pica", "Flexiones en pica", .empujeVertical),
@@ -70,6 +71,7 @@ public enum Catalogo {
         Ejercicio("remo-trx", "Remo con TRX", .tironHorizontal, [.trx]),
         Ejercicio("superman", "Superman", .tironHorizontal),
         Ejercicio("dominadas", "Dominadas", .tironVertical, [.torre]),
+        Ejercicio("dominadas-negativas", "Dominadas negativas", .tironVertical, [.torre]),
         Ejercicio("face-pull-trx", "Face pull con TRX", .tironVertical, [.trx]),
         Ejercicio("curl", "Curl con mancuernas", .tironVertical, [.mancuernas], .mancuernas),
         Ejercicio("y-tumbado", "Elevaciones en Y tumbado", .tironVertical),
@@ -83,5 +85,18 @@ public enum Catalogo {
 
     public static func ejercicio(_ id: String) -> Ejercicio? {
         todos.first { $0.id == id }
+    }
+
+    /// Ejercicios que trabajan lo mismo y se pueden hacer con lo que hay. Primero, los del mismo movimiento.
+    public static func alternativas(a ejercicioId: String, inventario: Inventario, condicion: Condicion) -> [Ejercicio] {
+        guard let original = ejercicio(ejercicioId) else { return [] }
+        let familias: [[Patron]] = [[.sentadilla, .zancada, .bisagra], [.empujeHorizontal, .empujeVertical],
+                                    [.tironVertical, .tironHorizontal], [.core], [.cardio]]
+        let familia = familias.first { $0.contains(original.patron) } ?? [original.patron]
+        return todos.filter {
+            $0.id != ejercicioId && familia.contains($0.patron) && $0.disponible(en: inventario)
+                && !condicion.excluidos.contains($0.id)
+        }
+        .sorted { ($0.patron == original.patron ? 0 : 1) < ($1.patron == original.patron ? 0 : 1) }
     }
 }

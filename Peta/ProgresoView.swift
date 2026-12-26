@@ -14,6 +14,7 @@ struct ProgresoView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    TarjetaRevision(consejos: modelo.consejos)
                     Picker("Sección", selection: $seccion.animation()) {
                         ForEach(Seccion.allCases, id: \.self) { Text($0.rawValue) }
                     }

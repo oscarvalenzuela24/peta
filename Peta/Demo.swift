@@ -52,6 +52,10 @@ enum Demo {
             estado.entrenos.append(Entreno(fecha: hace(dias), grupo: grupo, lugar: .casa, ejercicios: ejercicios))
         }
 
+        var horario = Horario()
+        horario.sesiones = 5
+        estado.horario = horario
+
         if pantalla == "detalle" || pantalla == "marcas" {
             var condicion = Condicion()
             condicion.marcas["press-mancuernas"] = Marca(pesoKg: 25, reps: 8, sensacion: .justo, fecha: ahora)

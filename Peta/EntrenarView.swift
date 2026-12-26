@@ -29,6 +29,7 @@ private struct PrepararView: View {
     @Environment(Modelo.self) private var modelo
     @State private var grupo = Grupo.completo
     @State private var minutos = 45
+    @State private var cambiando: Pendiente?
 
     var body: some View {
         let plan = modelo.plan(grupo, minutos: minutos)
@@ -53,6 +54,7 @@ private struct PrepararView: View {
                 }
                 Titulo("\(plan.count) ejercicios · \(plan.reduce(0) { $0 + $1.series }) series")
                 ForEach(Array(plan.enumerated()), id: \.element.ejercicioId) { indice, paso in
+                    HStack(spacing: 6) {
                     NavigationLink(value: paso.ejercicioId) {
                         HStack(spacing: 14) {
                             Muneco(ejercicioId: paso.ejercicioId, color: grupo.color)
@@ -66,12 +68,19 @@ private struct PrepararView: View {
                                 }
                             }
                             .multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: "info.circle").foregroundStyle(.tertiary)
+                            Spacer(minLength: 0)
                         }
-                        .tarjeta()
+                        .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    Button("Cambiar ejercicio", systemImage: "arrow.triangle.2.circlepath") {
+                        cambiando = Pendiente(id: paso.ejercicioId)
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    }
+                    .tarjeta()
                     .id("\(grupo.rawValue)-\(paso.ejercicioId)")
                     .aparecer(indice)
                 }
@@ -87,6 +96,7 @@ private struct PrepararView: View {
                 .padding(.bottom, 8)
                 .disabled(plan.isEmpty)
         }
+        .sheet(item: $cambiando) { CambiarView(ejercicioId: $0.id) }
         .onAppear(perform: cargar)
         .onChange(of: modelo.grupoElegido) { cargar() }
     }
@@ -120,6 +130,7 @@ private struct EnCursoView: View {
     @State private var records = 0
     @State private var descartando = false
     @State private var totalDescanso = 60.0
+    @State private var cambiando: Pendiente?
 
     var body: some View {
         let activo = elegido ?? curso.actual
@@ -189,6 +200,7 @@ private struct EnCursoView: View {
                 Button("Descartar", systemImage: "trash", role: .destructive) { descartando = true }
             }
         }
+        .sheet(item: $cambiando) { CambiarView(ejercicioId: $0.id) }
         // Cerrar la hoja sin contestar cuenta como «justo».
         .sheet(item: Binding(get: { curso.sinValorar.map(Pendiente.init) }, set: { nuevo in
             if nuevo == nil, let id = modelo.estado.enCurso?.sinValorar { modelo.valorar(id, .justo) }
@@ -261,6 +273,13 @@ private struct EnCursoView: View {
                 Text("Última vez: \(ultima.map { texto($0, ejercicio) }.joined(separator: " · "))")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
+            if numero == 0 {
+                Button("No puedo con este, cambiar", systemImage: "arrow.triangle.2.circlepath") {
+                    cambiando = Pendiente(id: paso.ejercicioId)
+                }
+                .font(.caption.bold())
+                .buttonStyle(.glass)
+            }
             SerieEditor(inicial: curso.propuesta(indice), ejercicio: ejercicio,
                         pesos: modelo.estado[inventario: curso.lugar].mancuernasKg, color: curso.grupo.color) { serie in
                 let esRecord = modelo.marcar(indice, serie: serie)
@@ -268,7 +287,7 @@ private struct EnCursoView: View {
                 if esRecord { records += 1 }
                 if numero + 1 >= paso.series { elegido = nil }
             }
-            .id("\(indice)-\(numero)")
+            .id("\(paso.ejercicioId)-\(numero)")
         }
         .tarjeta()
     }

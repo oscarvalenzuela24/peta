@@ -13,8 +13,9 @@ public struct Estado: Codable, Sendable, Equatable {
     public var avisos = false
     /// `nil` hasta que se hace el test.
     public var condicion: Condicion?
-    /// Con turno, la rutina por días de la semana no se usa.
     public var turno: Turno?
+    /// Con horario, el plan se calcula solo y la rutina por días de la semana no se usa.
+    public var horario: Horario?
 
     public init() {}
 
@@ -33,6 +34,9 @@ public struct Estado: Codable, Sendable, Equatable {
         avisos = try c.decodeIfPresent(Bool.self, forKey: .avisos) ?? false
         condicion = try c.decodeIfPresent(Condicion.self, forKey: .condicion)
         turno = try c.decodeIfPresent(Turno.self, forKey: .turno)
+        horario = try c.decodeIfPresent(Horario.self, forKey: .horario)
+        if horario == nil, let turno { horario = Horario(turno) }
+        turno = nil
     }
 
     public subscript(inventario lugar: Lugar) -> Inventario {

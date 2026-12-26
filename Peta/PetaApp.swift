@@ -64,7 +64,7 @@ private struct PrincipalView: View {
         @Bindable var modelo = modelo
         TabView(selection: $modelo.pestaña) {
             Tab("Hoy", systemImage: "sun.max.fill", value: Pestaña.hoy) { HoyView() }
-            Tab("Rutina", systemImage: "calendar", value: Pestaña.rutina) { RutinaView() }
+            Tab("Plan", systemImage: "calendar", value: Pestaña.rutina) { RutinaView() }
             Tab("Entrenar", systemImage: "dumbbell.fill", value: Pestaña.entrenar) { EntrenarView() }
             Tab("Progreso", systemImage: "chart.line.uptrend.xyaxis", value: Pestaña.progreso) { ProgresoView() }
             Tab("Ajustes", systemImage: "gearshape.fill", value: Pestaña.ajustes) { AjustesView() }
@@ -73,8 +73,11 @@ private struct PrincipalView: View {
         .sheet(isPresented: $modelo.apuntandoPeso) { PesadaView(original: nil, anterior: modelo.ultimaPesada) }
         .sheet(item: $modelo.fin) { FinEntrenoView(fin: $0) }
         .sheet(isPresented: $modelo.ajustando) {
-            AjusteView(estado: modelo.estado, paso: modelo.demo == "marcas" ? 3 : 0, demo: modelo.demo != nil)
+            AjusteView(estado: modelo.estado, paso: modelo.demo == "marcas" ? 4 : modelo.demo == "turno" ? 1 : 0)
         }
+        #if targetEnvironment(simulator)
+        .sheet(isPresented: .constant(modelo.demo == "cambiar")) { CambiarView(ejercicioId: "dominadas") }
+        #endif
         .onChange(of: fase, initial: true) { _, nueva in
             if nueva == .active { modelo.publicar() }
         }
@@ -85,7 +88,7 @@ private struct PrincipalView: View {
             case "progreso", "fuerza": modelo.pestaña = .progreso
             case "ajustes": modelo.pestaña = .ajustes
             case "pesada", "captura": modelo.apuntandoPeso = true
-            case "turno", "marcas": modelo.ajustando = true
+            case "turno", "marcas", "objetivo": modelo.ajustando = true
             case "fin":
                 if let entreno = modelo.estado.entrenos.last {
                     modelo.fin = FinEntreno(entreno: entreno, duracion: 2_700, records: ["Sentadilla goblet"])
