@@ -43,7 +43,7 @@ private struct PrincipalView: View {
             Tab("Ajustes", systemImage: "gearshape", value: Pestaña.ajustes) { AjustesView() }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .onChange(of: fase) { _, nueva in
+        .onChange(of: fase, initial: true) { _, nueva in
             if nueva == .active { modelo.publicar() }
         }
     }
