@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -54,7 +54,7 @@ jobs:
 
       # Capturas con datos inventados, para revisar el diseño sin iPhone.
       - name: Screenshots in the simulator
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           xcodebuild -project Peta.xcodeproj -scheme Peta -configuration Debug \
@@ -70,20 +70,22 @@ jobs:
           xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
           xcrun simctl install "$device" sim/Build/Products/Debug-iphonesimulator/Peta.app
           mkdir -p shots
+          # macOS no trae `timeout`: un comando atascado no puede llevarse por delante las demás capturas.
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           shoot() {
-            xcrun simctl launch --terminate-running-process "$device" ivors.Peta -demo "$1" \
-              -AppleLanguages "(es)" -AppleLocale es_ES > /dev/null
-            sleep 5
-            xcrun simctl io "$device" screenshot "shots/$2-$1.png" > /dev/null 2>&1
+            echo "$(date +%T) $2-$1"
+            limit 90 xcrun simctl launch --terminate-running-process "$device" ivors.Peta -demo "$1" \
+              -AppleLanguages "(es)" -AppleLocale es_ES > /dev/null || echo "no arranca: $1"
+            sleep 6
+            limit 60 xcrun simctl io "$device" screenshot "shots/$2-$1.png" > /dev/null 2>&1 || echo "sin captura: $1"
             # Si la app se queda colgada, la muestra dice dónde.
             if [ "$1" = pesada ]; then
-              sample Peta 2 -file "shots/$2-$1-muestra.txt" > /dev/null 2>&1 || true
-              ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i peta > shots/fallos.txt || true
+              limit 90 sample Peta 2 -file "shots/$2-$1-muestra.txt" > /dev/null 2>&1 || true
               cp ~/Library/Logs/DiagnosticReports/Peta* shots/ 2>/dev/null || true
             fi
           }
           xcrun simctl ui "$device" appearance dark
-          for p in hoy rutina plantilla ejercicios detalle entrenar encurso fin progreso fuerza pesada ajustes widgets directo inicio; do
+          for p in pesada encurso fin fuerza widgets directo detalle inicio hoy rutina plantilla ejercicios entrenar progreso ajustes; do
             shoot "$p" dark
           done
           xcrun simctl ui "$device" appearance light
