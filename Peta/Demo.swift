@@ -41,10 +41,13 @@ enum Demo {
         for (n, dias) in [52, 49, 45, 42, 38, 35, 31, 28, 24, 21, 17, 14, 10, 7, 4, 2].enumerated() {
             let grupo = grupos[n % grupos.count]
             let plan = Generador.generar(grupo: grupo, minutos: 45, inventario: estado.casa, historial: [])
-            let ejercicios = plan.map { paso in
-                EjercicioHecho(ejercicioId: paso.ejercicioId, series: (0..<paso.series).map { _ in
-                    SerieHecha(pesoKg: paso.pesoKg.map { $0 + Double(n / 4) * 2.5 }, reps: paso.repsMin + n % 3)
-                })
+            var ejercicios: [EjercicioHecho] = []
+            for paso in plan {
+                let conPeso: Bool = Catalogo.ejercicio(paso.ejercicioId)?.carga != .corporal
+                let peso: Double? = conPeso ? 15 + Double(n / 4) * 2.5 : nil
+                let serie = SerieHecha(pesoKg: peso, reps: paso.repsMin + n % 3)
+                ejercicios.append(EjercicioHecho(ejercicioId: paso.ejercicioId,
+                                                 series: Array(repeating: serie, count: paso.series)))
             }
             estado.entrenos.append(Entreno(fecha: hace(dias), grupo: grupo, lugar: .casa, ejercicios: ejercicios))
         }
@@ -93,6 +96,7 @@ struct GaleriaWidgets: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical)
+            .scaleEffect(directo ? 1 : 0.8, anchor: .top)
         }
         .background(Color(red: 0.12, green: 0.13, blue: 0.2))
     }

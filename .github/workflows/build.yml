@@ -75,6 +75,12 @@ jobs:
               -AppleLanguages "(es)" -AppleLocale es_ES > /dev/null
             sleep 5
             xcrun simctl io "$device" screenshot "shots/$2-$1.png" > /dev/null 2>&1
+            # Si la app se queda colgada, la muestra dice dónde.
+            if [ "$1" = pesada ]; then
+              sample Peta 2 -file "shots/$2-$1-muestra.txt" > /dev/null 2>&1 || true
+              ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i peta > shots/fallos.txt || true
+              cp ~/Library/Logs/DiagnosticReports/Peta* shots/ 2>/dev/null || true
+            fi
           }
           xcrun simctl ui "$device" appearance dark
           for p in hoy rutina plantilla ejercicios detalle entrenar encurso fin progreso fuerza pesada ajustes widgets directo inicio; do

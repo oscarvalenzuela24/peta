@@ -136,9 +136,6 @@ private struct EnCursoView: View {
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
                 }
-                if let fin = curso.finDescanso, fin > .now {
-                    descanso(fin).transition(.scale.combined(with: .opacity))
-                }
                 if let record {
                     Label(record, systemImage: "trophy.fill")
                         .font(.headline)
@@ -174,6 +171,15 @@ private struct EnCursoView: View {
         .fondoApp(curso.grupo.color)
         .navigationTitle(curso.grupo.texto)
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            if let fin = curso.finDescanso, fin > .now {
+                descanso(fin)
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.4), value: curso.finDescanso)
         .toolbar {
             Menu("Opciones", systemImage: "ellipsis") {
                 Button("Terminar ya", systemImage: "flag.checkered") { modelo.terminar() }
@@ -198,28 +204,25 @@ private struct EnCursoView: View {
     }
 
     private func descanso(_ fin: Date) -> some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 14) {
             ZStack {
                 TimelineView(.animation(minimumInterval: 0.1)) { contexto in
                     Anillo(progreso: fin.timeIntervalSince(contexto.date) / totalDescanso,
-                           color: curso.grupo.color, grosor: 10)
+                           color: curso.grupo.color, grosor: 7)
                 }
                 Text(timerInterval: min(Date.now, fin)...fin, countsDown: true)
-                    .font(.system(.title2, design: .rounded, weight: .bold).monospacedDigit())
+                    .font(.system(.headline, design: .rounded, weight: .bold).monospacedDigit())
                     .multilineTextAlignment(.center)
-                    .frame(width: 70)
+                    .frame(width: 50)
             }
-            .frame(width: 100, height: 100)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Descansa").font(.headline)
-                HStack {
-                    Button("+15 s") { modelo.masDescanso() }.buttonStyle(.glass)
-                    Button("Saltar") { modelo.saltarDescanso() }.buttonStyle(.glassProminent)
-                }
-            }
+            .frame(width: 68, height: 68)
+            Text("Descansa").font(.headline)
             Spacer()
+            Button("+15 s") { modelo.masDescanso() }.buttonStyle(.glass)
+            Button("Saltar") { modelo.saltarDescanso() }.buttonStyle(.glassProminent)
         }
-        .tarjeta()
+        .padding(12)
+        .glassEffect(.regular, in: .rect(cornerRadius: 26))
     }
 
     @ViewBuilder private func actual(_ indice: Int) -> some View {
@@ -230,7 +233,7 @@ private struct EnCursoView: View {
             NavigationLink(value: paso.ejercicioId) {
                 VStack(spacing: 8) {
                     Muneco(ejercicioId: paso.ejercicioId, animado: true, color: curso.grupo.color)
-                        .frame(height: 170)
+                        .frame(height: 150)
                     HStack {
                         Text(ejercicio?.nombre ?? paso.ejercicioId).font(.title2.bold()).multilineTextAlignment(.center)
                         Image(systemName: "info.circle").foregroundStyle(.secondary)
@@ -320,7 +323,7 @@ private struct SerieEditor: View {
         VStack(spacing: 14) {
             HStack(spacing: 12) {
                 if conPeso {
-                    contador(peso.corto, ejercicio?.carga == .mancuernas ? "kg por mancuerna" : "kg totales",
+                    contador(peso > 0 ? peso.corto : "–", ejercicio?.carga == .mancuernas ? "kg por mancuerna" : "kg totales",
                              menos: { peso = siguiente(-1) }, mas: { peso = siguiente(1) })
                 }
                 contador("\(reps)", ejercicio?.medida.texto ?? "", menos: { reps = max(reps - 1, 1) },

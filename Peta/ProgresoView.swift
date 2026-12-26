@@ -239,12 +239,17 @@ private struct FuerzaView: View {
         .aparecer(0)
         VStack(alignment: .leading, spacing: 12) {
             Text("Kilos movidos por semana").font(.headline)
-            Chart(semanas) { semana in
-                BarMark(x: .value("Semana", semana.inicio, unit: .weekOfYear), y: .value("kg", semana.kg))
-                    .foregroundStyle(Tema.morado.gradient)
-                    .cornerRadius(6)
+            if semanas.allSatisfy({ $0.kg == 0 }) {
+                Text("Cuando apuntes series con peso, aquí verás cuánto mueves cada semana.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Chart(semanas) { semana in
+                    BarMark(x: .value("Semana", semana.inicio, unit: .weekOfYear), y: .value("kg", semana.kg))
+                        .foregroundStyle(Tema.morado.gradient)
+                        .cornerRadius(6)
+                }
+                .frame(height: 180)
             }
-            .frame(height: 180)
         }
         .tarjeta()
         .aparecer(1)

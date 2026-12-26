@@ -35,6 +35,8 @@ struct OnboardingView: View {
                 }
             }
             .multilineTextAlignment(.trailing)
+            .scrollContentBackground(.hidden)
+            .fondoApp()
             .navigationTitle("Peta")
             .toolbar {
                 Button("Empezar") {

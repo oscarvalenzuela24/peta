@@ -12,6 +12,11 @@ struct HoyView: View {
         }
     }
 
+    private var fecha: String {
+        let texto = Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        return texto.prefix(1).uppercased() + texto.dropFirst()
+    }
+
     var body: some View {
         let siguiente = modelo.pendientes.first
         NavigationStack {
@@ -28,7 +33,7 @@ struct HoyView: View {
             }
             .fondoApp(siguiente?.plan.grupo.color ?? Tema.menta)
             .navigationTitle(saludo)
-            .navigationSubtitle(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).capitalized)
+            .navigationSubtitle(fecha)
             .toolbar {
                 Button("Registrar pesada", systemImage: "scalemass.fill") { modelo.apuntandoPeso = true }
             }

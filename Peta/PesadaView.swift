@@ -43,16 +43,13 @@ struct PesadaView: View {
             Form {
                 Section {
                     VStack(spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            TextField(anterior?.pesoKg.corto ?? "0", text: $peso)
-                                .keyboardType(.decimalPad)
-                                .focused($escribiendoPeso)
-                                .font(.system(size: 58, weight: .heavy, design: .rounded))
-                                .multilineTextAlignment(.trailing)
-                                .foregroundStyle(valido(peso, en: 20...300) ? Color.primary : Tema.coral)
-                                .fixedSize()
-                            Text("kg").font(.title2.bold()).foregroundStyle(.secondary)
-                        }
+                        TextField(anterior?.pesoKg.corto ?? "0", text: $peso)
+                            .keyboardType(.decimalPad)
+                            .focused($escribiendoPeso)
+                            .font(.system(size: 58, weight: .heavy, design: .rounded))
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(valido(peso, en: 20...300) ? Color.primary : Tema.coral)
+                        Text("kg").font(.headline).foregroundStyle(.secondary)
                         if let imc = numero(peso).flatMap(modelo.imc), valido(peso, en: 20...300) {
                             Text("IMC \(imc.corto)").font(.subheadline.bold()).foregroundStyle(Tema.menta)
                                 .contentTransition(.numericText())

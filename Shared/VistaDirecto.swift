@@ -61,7 +61,7 @@ struct VistaDirecto: View {
                     .frame(width: 50, height: 50)
                     .background(estado.color.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(estado.ejercicio).font(.headline).lineLimit(1)
+                    Text(estado.ejercicio).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
                     Text(estado.detalle).font(.subheadline).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 }
                 Spacer(minLength: 4)
