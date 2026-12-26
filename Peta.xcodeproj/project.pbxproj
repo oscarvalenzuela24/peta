@@ -5,6 +5,7 @@
 	objectVersion = 77;
 	objects = {
 		AA0000000000000000000012 = {isa = PBXBuildFile; productRef = AA0000000000000000000011; };
+		AA0000000000000000000033 = {isa = PBXBuildFile; productRef = AA0000000000000000000034; };
 		AA0000000000000000000030 = {isa = PBXBuildFile; fileRef = AA0000000000000000000019; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA0000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Peta.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000019 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PetaWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -17,16 +18,17 @@
 		AA0000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (AA0000000000000000000012); runOnlyForDeploymentPostprocessing = 0; };
 		AA0000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		AA0000000000000000000023 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		AA0000000000000000000024 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AA0000000000000000000024 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (AA0000000000000000000033); runOnlyForDeploymentPostprocessing = 0; };
 		AA0000000000000000000025 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		AA0000000000000000000029 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (AA0000000000000000000030); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 		AA0000000000000000000032 = {isa = PBXContainerItemProxy; containerPortal = AA0000000000000000000001; proxyType = 1; remoteGlobalIDString = AA0000000000000000000022; remoteInfo = PetaWidgets; };
 		AA0000000000000000000031 = {isa = PBXTargetDependency; target = AA0000000000000000000022; targetProxy = AA0000000000000000000032; };
 		AA0000000000000000000006 = {isa = PBXNativeTarget; buildConfigurationList = AA0000000000000000000014; buildPhases = (AA0000000000000000000007, AA0000000000000000000008, AA0000000000000000000009, AA0000000000000000000029); buildRules = (); dependencies = (AA0000000000000000000031); fileSystemSynchronizedGroups = (AA0000000000000000000005, AA0000000000000000000021); name = Peta; packageProductDependencies = (AA0000000000000000000011); productName = Peta; productReference = AA0000000000000000000004; productType = "com.apple.product-type.application"; };
-		AA0000000000000000000022 = {isa = PBXNativeTarget; buildConfigurationList = AA0000000000000000000026; buildPhases = (AA0000000000000000000023, AA0000000000000000000024, AA0000000000000000000025); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (AA0000000000000000000020, AA0000000000000000000021); name = PetaWidgets; productName = PetaWidgets; productReference = AA0000000000000000000019; productType = "com.apple.product-type.app-extension"; };
+		AA0000000000000000000022 = {isa = PBXNativeTarget; buildConfigurationList = AA0000000000000000000026; buildPhases = (AA0000000000000000000023, AA0000000000000000000024, AA0000000000000000000025); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (AA0000000000000000000020, AA0000000000000000000021); name = PetaWidgets; packageProductDependencies = (AA0000000000000000000034); productName = PetaWidgets; productReference = AA0000000000000000000019; productType = "com.apple.product-type.app-extension"; };
 		AA0000000000000000000001 = {isa = PBXProject; buildConfigurationList = AA0000000000000000000013; developmentRegion = es; hasScannedForEncodings = 0; knownRegions = (es, Base); mainGroup = AA0000000000000000000002; packageReferences = (AA0000000000000000000010); preferredProjectObjectVersion = 77; productRefGroup = AA0000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (AA0000000000000000000006, AA0000000000000000000022); };
 		AA0000000000000000000010 = {isa = XCLocalSwiftPackageReference; relativePath = PetaCore; };
 		AA0000000000000000000011 = {isa = XCSwiftPackageProductDependency; productName = PetaCore; };
+		AA0000000000000000000034 = {isa = XCSwiftPackageProductDependency; productName = PetaCore; };
 		AA0000000000000000000015 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -56,8 +58,8 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				CURRENT_PROJECT_VERSION = 2;
-				MARKETING_VERSION = 0.2;
+				CURRENT_PROJECT_VERSION = 3;
+				MARKETING_VERSION = 0.3;
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_BUNDLE_IDENTIFIER = ivors.Peta;
 				INFOPLIST_FILE = "Peta-Info.plist";
@@ -75,8 +77,8 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				CURRENT_PROJECT_VERSION = 2;
-				MARKETING_VERSION = 0.2;
+				CURRENT_PROJECT_VERSION = 3;
+				MARKETING_VERSION = 0.3;
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_BUNDLE_IDENTIFIER = ivors.Peta;
 				INFOPLIST_FILE = "Peta-Info.plist";
@@ -94,8 +96,8 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				CURRENT_PROJECT_VERSION = 2;
-				MARKETING_VERSION = 0.2;
+				CURRENT_PROJECT_VERSION = 3;
+				MARKETING_VERSION = 0.3;
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_BUNDLE_IDENTIFIER = ivors.Peta.Widgets;
 				INFOPLIST_FILE = "PetaWidgets-Info.plist";
@@ -112,8 +114,8 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				CURRENT_PROJECT_VERSION = 2;
-				MARKETING_VERSION = 0.2;
+				CURRENT_PROJECT_VERSION = 3;
+				MARKETING_VERSION = 0.3;
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_BUNDLE_IDENTIFIER = ivors.Peta.Widgets;
 				INFOPLIST_FILE = "PetaWidgets-Info.plist";

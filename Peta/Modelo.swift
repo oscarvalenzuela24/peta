@@ -7,11 +7,26 @@ enum Pestaña: Hashable {
     case hoy, rutina, entrenar, progreso, ajustes
 }
 
+/// Lo que se enseña al acabar un entreno.
+struct FinEntreno: Identifiable {
+    let id = UUID()
+    let entreno: Entreno
+    let duracion: TimeInterval
+    let records: [String]
+}
+
 @MainActor @Observable
 final class Modelo {
     private(set) var estado = Estado()
     var error: String?
     var pestaña = Pestaña.hoy
+    var apuntandoPeso = false
+    var fin: FinEntreno?
+    /// Lo que se ha pedido entrenar desde otra pantalla.
+    var grupoElegido: Grupo?
+    var minutosElegidos: Int?
+    /// Pantalla de muestra para las capturas del simulador; `nil` en el iPhone.
+    let demo: String?
 
     let calendario: Calendar = {
         var c = Calendar.current
@@ -21,8 +36,17 @@ final class Modelo {
 
     private let almacen = Almacen(url: URL.applicationSupportDirectory.appending(path: "estado.json"))
     private var puedeGuardar = true
+    private var records: [String] = []
 
-    init() {
+    init(demo: String? = nil) {
+        self.demo = demo
+        #if targetEnvironment(simulator)
+        if let demo {
+            estado = Demo.estado(para: demo)
+            puedeGuardar = false
+            return
+        }
+        #endif
         do {
             estado = try almacen.cargar()
         } catch {
@@ -57,14 +81,40 @@ final class Modelo {
         sesiones.filter { sesion in sesion.inicio.map { !entrenado(el: $0) } ?? false }
     }
 
-    var semana: (hechos: Int, total: Int, fin: Date) {
-        guard let intervalo = calendario.dateInterval(of: .weekOfYear, for: .now) else { return (0, 0, .now) }
-        let dias = Set(estado.entrenos.filter { intervalo.contains($0.fecha) }.map { calendario.startOfDay(for: $0.fecha) })
-        let quedan = pendientes.filter { ($0.inicio ?? intervalo.end) < intervalo.end }.count
-        return (dias.count, dias.count + quedan, intervalo.end)
+    var diasSemana: [Resumen.Dia] {
+        guard let semana = calendario.dateInterval(of: .weekOfYear, for: .now) else { return [] }
+        let quedan = pendientes
+        return (0..<7).compactMap { n in
+            guard let dia = calendario.date(byAdding: .day, value: n, to: semana.start) else { return nil }
+            let hecho = entrenado(el: dia)
+            let sesion = quedan.first { $0.inicio.map { calendario.isDate($0, inSameDayAs: dia) } ?? false }
+            return Resumen.Dia(fecha: dia, hecho: hecho, planeado: hecho ? nil : sesion?.plan.grupo)
+        }
+    }
+
+    var racha: Int {
+        Estadisticas.racha(estado.entrenos, hoy: .now, calendario: calendario)
+    }
+
+    func aplicar(_ plantilla: Plantilla, hora: Int, minuto: Int, duracion: Int) {
+        cambiar { $0.rutina = plantilla.rutina(hora: hora, minuto: minuto, duracionMin: duracion) }
+    }
+
+    func guardar(dia: DiaEntreno) {
+        cambiar {
+            if let i = $0.rutina.firstIndex(where: { $0.id == dia.id }) {
+                $0.rutina[i] = dia
+            } else {
+                $0.rutina.append(dia)
+            }
+        }
     }
 
     // MARK: Cuerpo
+
+    var pesadas: [Pesada] {
+        estado.pesadas.sorted { $0.fecha < $1.fecha }
+    }
 
     var ultimaPesada: Pesada? {
         estado.pesadas.max { $0.fecha < $1.fecha }
@@ -75,12 +125,42 @@ final class Modelo {
         return MetricasCuerpo(perfil: perfil, pesada: pesada, calendario: calendario)
     }
 
+    func imc(_ peso: Double) -> Double? {
+        guard let altura = estado.perfil?.alturaCm else { return nil }
+        return peso / ((altura / 100) * (altura / 100))
+    }
+
+    func guardar(pesada: Pesada) {
+        cambiar {
+            if let i = $0.pesadas.firstIndex(where: { $0.id == pesada.id }) {
+                $0.pesadas[i] = pesada
+            } else {
+                $0.pesadas.append(pesada)
+            }
+        }
+    }
+
+    func borrar(pesada id: UUID) {
+        cambiar { $0.pesadas.removeAll { $0.id == id } }
+    }
+
     // MARK: Entreno
 
+    func plan(_ grupo: Grupo, minutos: Int) -> [EjercicioPlan] {
+        Generador.generar(grupo: grupo, minutos: minutos,
+                          inventario: estado[inventario: estado.lugar], historial: estado.entrenos)
+    }
+
+    func preparar(_ grupo: Grupo, minutos: Int) {
+        grupoElegido = grupo
+        minutosElegidos = minutos
+        pestaña = .entrenar
+    }
+
     func empezar(grupo: Grupo, minutos: Int) {
-        let plan = Generador.generar(grupo: grupo, minutos: minutos,
-                                     inventario: estado[inventario: estado.lugar], historial: estado.entrenos)
-        cambiar { $0.enCurso = EnCurso(inicio: .now, grupo: grupo, lugar: $0.lugar, plan: plan) }
+        let pasos = plan(grupo, minutos: minutos)
+        records = []
+        cambiar { $0.enCurso = EnCurso(inicio: .now, grupo: grupo, lugar: $0.lugar, plan: pasos) }
     }
 
     /// Devuelve `true` si la serie es un récord.
@@ -91,14 +171,22 @@ final class Modelo {
         let anterior = [Historial.record(id, en: estado.entrenos),
                         curso.hechas[indice].compactMap(\.unaRepMax).max()].compactMap { $0 }.max()
         cambiar { $0.enCurso?.marcar(indice, serie: serie, ahora: .now) }
-        guard let anterior, let nuevo = serie.unaRepMax else { return false }
-        return nuevo > anterior
+        guard let anterior, let nuevo = serie.unaRepMax, nuevo > anterior else { return false }
+        let nombre = Catalogo.ejercicio(id)?.nombre ?? id
+        if !records.contains(nombre) { records.append(nombre) }
+        return true
     }
 
-    /// El «Serie hecha» de la Live Activity: apunta la serie propuesta del ejercicio actual.
-    func marcarSiguiente() async {
-        guard let curso = estado.enCurso, let indice = curso.actual else { return }
-        marcar(indice, serie: curso.propuesta(indice))
+    func accionDirecto(_ accion: AccionDirecto) async {
+        switch accion {
+        case .serieHecha:
+            guard let curso = estado.enCurso, let indice = curso.actual else { return }
+            marcar(indice, serie: curso.propuesta(indice))
+        case .saltarDescanso:
+            saltarDescanso()
+        case .masDescanso:
+            masDescanso()
+        }
         await Directo.pendiente?.value
     }
 
@@ -106,10 +194,21 @@ final class Modelo {
         cambiar { $0.enCurso?.finDescanso = nil }
     }
 
-    func terminar() {
+    func masDescanso() {
         cambiar {
-            if let entreno = $0.enCurso?.terminar(fecha: .now) { $0.entrenos.append(entreno) }
+            if let fin = $0.enCurso?.finDescanso { $0.enCurso?.finDescanso = max(fin, .now).addingTimeInterval(15) }
+        }
+    }
+
+    func terminar() {
+        let curso = estado.enCurso
+        let entreno = curso?.terminar(fecha: .now)
+        cambiar {
+            if let entreno { $0.entrenos.append(entreno) }
             $0.enCurso = nil
+        }
+        if let curso, let entreno {
+            fin = FinEntreno(entreno: entreno, duracion: Date.now.timeIntervalSince(curso.inicio), records: records)
         }
     }
 
@@ -119,32 +218,51 @@ final class Modelo {
 
     // MARK: Widgets, avisos y Live Activity
 
-    func publicar() {
-        let proximos = pendientes.compactMap { sesion in
-            sesion.inicio.map { Resumen.Proximo(fecha: $0, nombre: sesion.plan.grupo.texto, minutos: sesion.duracionMin) }
+    var resumen: Resumen {
+        let proximos = pendientes.prefix(6).compactMap { sesion -> Resumen.Proximo? in
+            guard let inicio = sesion.inicio else { return nil }
+            return Resumen.Proximo(fecha: inicio, grupo: sesion.plan.grupo, minutos: sesion.duracionMin,
+                                   ejercicios: plan(sesion.plan.grupo, minutos: sesion.duracionMin).map(\.ejercicioId))
         }
-        let resumen = self.semana
-        Resumen(proximos: proximos, hechos: resumen.hechos, total: resumen.total, finSemana: resumen.fin,
-                pesoKg: ultimaPesada?.pesoKg, grasaPct: metricas?.grasaPct).guardar()
+        let ultima = ultimaPesada
+        return Resumen(proximos: proximos, semana: diasSemana, racha: racha,
+                       pesos: pesadas.suffix(14).map(\.pesoKg), pesoKg: ultima?.pesoKg,
+                       grasaPct: ultima?.grasaPct, musculoKg: ultima?.musculoKg)
+    }
+
+    func publicar() {
+        guard demo == nil else { return }
+        let actual = resumen
+        actual.guardar()
         WidgetCenter.shared.reloadAllTimelines()
 
-        Avisos.programar(proximos, activos: estado.avisos)
+        Avisos.programar(actual.proximos, activos: estado.avisos)
         Avisos.descanso(hasta: estado.avisos ? estado.enCurso?.finDescanso : nil)
         Directo.mostrar(contenidoDirecto)
     }
 
-    private var contenidoDirecto: DescansoAttributes.ContentState? {
+    var contenidoDirecto: DescansoAttributes.ContentState? {
         guard let curso = estado.enCurso else { return nil }
+        let hechas = curso.hechas.reduce(0) { $0 + $1.count }
+        let total = curso.plan.reduce(0) { $0 + $1.series }
         guard let indice = curso.actual else {
-            return DescansoAttributes.ContentState(ejercicio: "Entreno completo", detalle: "Ábrelo para terminar", inicio: .now,
-                         finDescanso: nil, terminado: true)
+            return DescansoAttributes.ContentState(
+                ejercicio: "¡Entreno completo!", ejercicioId: "jumping-jacks", grupo: curso.grupo.rawValue,
+                detalle: "Ábrelo para terminar", serie: 0, series: 0, hechas: hechas, total: total,
+                inicioEntreno: curso.inicio, inicioDescanso: nil, finDescanso: nil, terminado: true)
         }
-        let plan = curso.plan[indice]
-        let ejercicio = Catalogo.ejercicio(plan.ejercicioId)
+        let paso = curso.plan[indice]
+        let ejercicio = Catalogo.ejercicio(paso.ejercicioId)
         let serie = curso.propuesta(indice)
-        let peso = serie.pesoKg.map { " · \($0.formatted()) kg" } ?? ""
-        return DescansoAttributes.ContentState(ejercicio: ejercicio?.nombre ?? plan.ejercicioId,
-                     detalle: "Serie \(curso.hechas[indice].count + 1)/\(plan.series) · \(serie.reps) \(ejercicio?.medida.texto ?? "")\(peso)",
-                     inicio: .now, finDescanso: curso.finDescanso.flatMap { $0 > .now ? $0 : nil }, terminado: false)
+        let numero = curso.hechas[indice].count + 1
+        let peso = serie.pesoKg.map { " · \($0.corto) kg" } ?? ""
+        let descansando = curso.finDescanso.map { $0 > .now } ?? false
+        return DescansoAttributes.ContentState(
+            ejercicio: ejercicio?.nombre ?? paso.ejercicioId, ejercicioId: paso.ejercicioId,
+            grupo: curso.grupo.rawValue,
+            detalle: "Serie \(numero)/\(paso.series) · \(serie.reps) \(ejercicio?.medida.texto ?? "")\(peso)",
+            serie: numero, series: paso.series, hechas: hechas, total: total, inicioEntreno: curso.inicio,
+            inicioDescanso: descansando ? .now : nil, finDescanso: descansando ? curso.finDescanso : nil,
+            terminado: false)
     }
 }

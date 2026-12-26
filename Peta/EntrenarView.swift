@@ -6,13 +6,23 @@ struct EntrenarView: View {
 
     var body: some View {
         NavigationStack {
-            if let curso = modelo.estado.enCurso {
-                EnCursoView(curso: curso)
-            } else {
-                PrepararView()
+            Group {
+                if let curso = modelo.estado.enCurso {
+                    EnCursoView(curso: curso)
+                } else {
+                    PrepararView()
+                }
             }
+            .navigationDestination(for: String.self) { EjercicioView(ejercicioId: $0) }
         }
     }
+}
+
+private func descripcion(_ paso: EjercicioPlan) -> String {
+    let medida = Catalogo.ejercicio(paso.ejercicioId)?.medida.texto ?? ""
+    let rango = paso.repsMin == paso.repsMax ? "\(paso.repsMin)" : "\(paso.repsMin)–\(paso.repsMax)"
+    let peso = paso.pesoKg.map { " · \($0.corto) kg" } ?? ""
+    return "\(paso.series) × \(rango) \(medida)\(peso)"
 }
 
 private struct PrepararView: View {
@@ -20,47 +30,82 @@ private struct PrepararView: View {
     @State private var grupo = Grupo.completo
     @State private var minutos = 45
 
-    private var hoy: Sesion? {
-        modelo.pendientes.first { $0.inicio.map(modelo.calendario.isDateInToday) ?? false }
-    }
-
     var body: some View {
-        let plan = Generador.generar(grupo: grupo, minutos: minutos,
-                                     inventario: modelo.estado[inventario: modelo.estado.lugar],
-                                     historial: modelo.estado.entrenos)
-        List {
-            Section {
+        let plan = modelo.plan(grupo, minutos: minutos)
+        ScrollView {
+            VStack(spacing: 14) {
                 Picker("Lugar", selection: Binding(get: { modelo.estado.lugar },
                                                    set: { nuevo in modelo.cambiar { $0.lugar = nuevo } })) {
                     ForEach(Lugar.allCases, id: \.self) { Text($0.texto) }
                 }
                 .pickerStyle(.segmented)
-                Picker("Grupo", selection: $grupo) {
-                    ForEach(Grupo.allCases, id: \.self) { Text($0.texto) }
+                chips {
+                    ForEach(Grupo.allCases, id: \.self) { opcion in
+                        Chip(texto: opcion.texto, simbolo: opcion.simbolo, elegido: grupo == opcion, color: opcion.color) {
+                            grupo = opcion
+                        }
+                    }
                 }
-                Stepper("\(minutos) min", value: $minutos, in: 10...120, step: 5)
-            }
-            Section("Plan") {
-                ForEach(plan, id: \.ejercicioId) { paso in
-                    let ejercicio = Catalogo.ejercicio(paso.ejercicioId)
-                    let peso = paso.pesoKg.map { " · \($0.formatted()) kg" } ?? ""
-                    let rango = paso.repsMin == paso.repsMax ? "\(paso.repsMin)" : "\(paso.repsMin)–\(paso.repsMax)"
-                    LabeledContent(ejercicio?.nombre ?? paso.ejercicioId,
-                                   value: "\(paso.series) × \(rango) \(ejercicio?.medida.texto ?? "")\(peso)")
+                chips {
+                    ForEach([20, 30, 45, 60, 75, 90], id: \.self) { opcion in
+                        Chip(texto: "\(opcion) min", elegido: minutos == opcion, color: grupo.color) { minutos = opcion }
+                    }
+                }
+                Titulo("\(plan.count) ejercicios · \(plan.reduce(0) { $0 + $1.series }) series")
+                ForEach(Array(plan.enumerated()), id: \.element.ejercicioId) { indice, paso in
+                    NavigationLink(value: paso.ejercicioId) {
+                        HStack(spacing: 14) {
+                            Muneco(ejercicioId: paso.ejercicioId, color: grupo.color)
+                                .frame(width: 68, height: 68)
+                                .background(grupo.color.opacity(0.14), in: .rect(cornerRadius: 16))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(Catalogo.ejercicio(paso.ejercicioId)?.nombre ?? paso.ejercicioId).font(.headline)
+                                Text(descripcion(paso)).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer()
+                            Image(systemName: "info.circle").foregroundStyle(.tertiary)
+                        }
+                        .tarjeta()
+                    }
+                    .buttonStyle(.plain)
+                    .id("\(grupo.rawValue)-\(paso.ejercicioId)")
+                    .aparecer(indice)
                 }
             }
-            Button("Empezar") { modelo.empezar(grupo: grupo, minutos: minutos) }
-                .buttonStyle(.glassProminent)
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
+            .padding(.horizontal)
+            .padding(.bottom, 16)
         }
+        .fondoApp(grupo.color)
         .navigationTitle("Entrenar")
-        .onAppear {
-            if let hoy {
-                grupo = hoy.plan.grupo
-                minutos = hoy.duracionMin
-            }
+        .safeAreaInset(edge: .bottom) {
+            BotonGrande(texto: "Empezar", color: grupo.color) { modelo.empezar(grupo: grupo, minutos: minutos) }
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+                .disabled(plan.isEmpty)
         }
+        .onAppear(perform: cargar)
+        .onChange(of: modelo.grupoElegido) { cargar() }
+    }
+
+    /// Lo pedido desde otra pantalla o, si no, lo que toca hoy.
+    private func cargar() {
+        if let pedido = modelo.grupoElegido {
+            grupo = pedido
+            minutos = modelo.minutosElegidos ?? minutos
+            modelo.grupoElegido = nil
+        } else if let hoy = modelo.pendientes.first(where: { $0.inicio.map(modelo.calendario.isDateInToday) ?? false }) {
+            grupo = hoy.plan.grupo
+            minutos = hoy.duracionMin
+        }
+    }
+
+    private func chips(@ViewBuilder _ contenido: () -> some View) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8, content: contenido)
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
     }
 }
 
@@ -69,100 +114,302 @@ private struct EnCursoView: View {
     let curso: EnCurso
     @State private var elegido: Int?
     @State private var record: String?
+    @State private var records = 0
     @State private var descartando = false
+    @State private var totalDescanso = 60.0
 
     var body: some View {
         let activo = elegido ?? curso.actual
-        List {
-            if let fin = curso.finDescanso, fin > .now {
-                Section("Descanso") {
+        let hechas = curso.hechas.reduce(0) { $0 + $1.count }
+        let total = curso.plan.reduce(0) { $0 + $1.series }
+        ScrollView {
+            VStack(spacing: 14) {
+                VStack(spacing: 8) {
+                    BarraSeries(hechas: hechas, total: total, color: curso.grupo.color)
+                        .padding(3)
+                        .background(Tema.tinta.opacity(0.85), in: .capsule)
                     HStack {
-                        Text(timerInterval: min(Date.now, fin)...fin, countsDown: true)
-                            .font(.largeTitle.monospacedDigit())
+                        Text("\(hechas) de \(total) series")
                         Spacer()
-                        Button("Saltar") { modelo.saltarDescanso() }.buttonStyle(.glass)
+                        Text(curso.inicio, style: .timer).monospacedDigit().multilineTextAlignment(.trailing)
                     }
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
                 }
-            }
-            if let record {
-                Label(record, systemImage: "trophy.fill").foregroundStyle(.yellow)
-            }
-            ForEach(curso.plan.indices, id: \.self) { indice in
-                let paso = curso.plan[indice]
-                let ejercicio = Catalogo.ejercicio(paso.ejercicioId)
-                Section {
-                    Button {
-                        elegido = indice
-                    } label: {
-                        LabeledContent(ejercicio?.nombre ?? paso.ejercicioId,
-                                       value: "\(curso.hechas[indice].count)/\(paso.series)")
-                    }
-                    .foregroundStyle(.primary)
-                    ForEach(Array(curso.hechas[indice].enumerated()), id: \.offset) { numero, serie in
-                        LabeledContent("Serie \(numero + 1)", value: texto(serie, ejercicio))
-                            .foregroundStyle(.secondary)
-                    }
-                    if activo == indice {
-                        if let ultima = Historial.ultimaVez(paso.ejercicioId, en: modelo.estado.entrenos) {
-                            Text("Última vez: \(ultima.map { texto($0, ejercicio) }.joined(separator: ", "))")
-                                .font(.caption)
-                        }
-                        SerieEditor(inicial: curso.propuesta(indice), ejercicio: ejercicio) { serie in
-                            let esRecord = modelo.marcar(indice, serie: serie)
-                            record = esRecord ? "¡Récord en \(ejercicio?.nombre ?? "este ejercicio")!" : nil
-                            if curso.hechas[indice].count + 1 >= paso.series { elegido = nil }
-                        }
-                        .id("\(indice)-\(curso.hechas[indice].count)")
-                    }
+                if let fin = curso.finDescanso, fin > .now {
+                    descanso(fin).transition(.scale.combined(with: .opacity))
                 }
-            }
-            Section {
-                Button(curso.actual == nil ? "Terminar entreno" : "Terminar ya") { modelo.terminar() }
-                Button("Descartar", role: .destructive) { descartando = true }
-                    .confirmationDialog("¿Descartar este entreno?", isPresented: $descartando, titleVisibility: .visible) {
-                        Button("Descartar", role: .destructive) { modelo.descartar() }
+                if let record {
+                    Label(record, systemImage: "trophy.fill")
+                        .font(.headline)
+                        .foregroundStyle(Tema.ambar)
+                        .tarjeta()
+                        .transition(.scale.combined(with: .opacity))
+                }
+                if let indice = activo, curso.plan.indices.contains(indice) {
+                    actual(indice)
+                        .id(indice)
+                        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                                removal: .opacity))
+                } else {
+                    VStack(spacing: 12) {
+                        Muneco(ejercicioId: "jumping-jacks", animado: true, color: curso.grupo.color).frame(height: 150)
+                        Text("¡Entreno completo!").font(.title2.bold())
+                        BotonGrande(texto: "Terminar", simbolo: "flag.checkered", color: curso.grupo.color) {
+                            modelo.terminar()
+                        }
                     }
+                    .frame(maxWidth: .infinity)
+                    .tarjeta()
+                }
+                Titulo("Plan")
+                ForEach(curso.plan.indices, id: \.self) { fila($0, activo: activo) }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 24)
+            .animation(.spring(duration: 0.4), value: activo)
+            .animation(.spring(duration: 0.4), value: curso.finDescanso)
+            .animation(.spring(duration: 0.4), value: record)
+        }
+        .fondoApp(curso.grupo.color)
+        .navigationTitle(curso.grupo.texto)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Menu("Opciones", systemImage: "ellipsis") {
+                Button("Terminar ya", systemImage: "flag.checkered") { modelo.terminar() }
+                Button("Descartar", systemImage: "trash", role: .destructive) { descartando = true }
             }
         }
-        .navigationTitle(curso.grupo.texto)
+        .confirmationDialog("¿Descartar este entreno?", isPresented: $descartando, titleVisibility: .visible) {
+            Button("Descartar", role: .destructive) { modelo.descartar() }
+        }
+        .overlay {
+            if records > 0 { Confeti().id(records) }
+        }
+        .sensoryFeedback(.success, trigger: records)
+        .sensoryFeedback(.impact(weight: .heavy), trigger: hechas)
         // Al acabar el descanso hay que redibujar para quitar la cuenta atrás.
         .task(id: curso.finDescanso) {
             guard let fin = curso.finDescanso, fin > .now else { return }
+            totalDescanso = max(fin.timeIntervalSinceNow, 1)
             try? await Task.sleep(for: .seconds(fin.timeIntervalSinceNow))
             if !Task.isCancelled { modelo.saltarDescanso() }
         }
     }
 
+    private func descanso(_ fin: Date) -> some View {
+        HStack(spacing: 18) {
+            ZStack {
+                TimelineView(.animation(minimumInterval: 0.1)) { contexto in
+                    Anillo(progreso: fin.timeIntervalSince(contexto.date) / totalDescanso,
+                           color: curso.grupo.color, grosor: 10)
+                }
+                Text(timerInterval: min(Date.now, fin)...fin, countsDown: true)
+                    .font(.system(.title2, design: .rounded, weight: .bold).monospacedDigit())
+                    .multilineTextAlignment(.center)
+                    .frame(width: 70)
+            }
+            .frame(width: 100, height: 100)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Descansa").font(.headline)
+                HStack {
+                    Button("+15 s") { modelo.masDescanso() }.buttonStyle(.glass)
+                    Button("Saltar") { modelo.saltarDescanso() }.buttonStyle(.glassProminent)
+                }
+            }
+            Spacer()
+        }
+        .tarjeta()
+    }
+
+    @ViewBuilder private func actual(_ indice: Int) -> some View {
+        let paso = curso.plan[indice]
+        let ejercicio = Catalogo.ejercicio(paso.ejercicioId)
+        let numero = curso.hechas[indice].count
+        VStack(spacing: 14) {
+            NavigationLink(value: paso.ejercicioId) {
+                VStack(spacing: 8) {
+                    Muneco(ejercicioId: paso.ejercicioId, animado: true, color: curso.grupo.color)
+                        .frame(height: 170)
+                    HStack {
+                        Text(ejercicio?.nombre ?? paso.ejercicioId).font(.title2.bold()).multilineTextAlignment(.center)
+                        Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    }
+                    Text(numero < paso.series ? "Serie \(numero + 1) de \(paso.series)" : "Series completas")
+                        .font(.subheadline.bold()).foregroundStyle(curso.grupo.color)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            if let ultima = Historial.ultimaVez(paso.ejercicioId, en: modelo.estado.entrenos) {
+                Text("Última vez: \(ultima.map { texto($0, ejercicio) }.joined(separator: " · "))")
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            SerieEditor(inicial: curso.propuesta(indice), ejercicio: ejercicio,
+                        pesos: modelo.estado[inventario: curso.lugar].mancuernasKg, color: curso.grupo.color) { serie in
+                let esRecord = modelo.marcar(indice, serie: serie)
+                record = esRecord ? "¡Récord en \(ejercicio?.nombre ?? "este ejercicio")!" : nil
+                if esRecord { records += 1 }
+                if numero + 1 >= paso.series { elegido = nil }
+            }
+            .id("\(indice)-\(numero)")
+        }
+        .tarjeta()
+    }
+
+    private func fila(_ indice: Int, activo: Int?) -> some View {
+        let paso = curso.plan[indice]
+        let ejercicio = Catalogo.ejercicio(paso.ejercicioId)
+        let hechas = curso.hechas[indice]
+        return Button {
+            record = nil
+            elegido = indice
+        } label: {
+            HStack(spacing: 12) {
+                Muneco(ejercicioId: paso.ejercicioId, color: curso.grupo.color).frame(width: 46, height: 46)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ejercicio?.nombre ?? paso.ejercicioId).font(.subheadline.bold())
+                    Text(hechas.isEmpty ? descripcion(paso) : hechas.map { texto($0, ejercicio) }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer()
+                if hechas.count >= paso.series {
+                    Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(curso.grupo.color)
+                } else {
+                    Text("\(hechas.count)/\(paso.series)").font(.subheadline.bold().monospacedDigit())
+                }
+            }
+            .padding(12)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(curso.grupo.color, lineWidth: activo == indice ? 2 : 0))
+        }
+        .buttonStyle(.plain)
+    }
+
     private func texto(_ serie: SerieHecha, _ ejercicio: Ejercicio?) -> String {
-        let peso = serie.pesoKg.map { "\($0.formatted()) kg × " } ?? ""
+        let peso = serie.pesoKg.map { "\($0.corto) kg × " } ?? ""
         return "\(peso)\(serie.reps) \(ejercicio?.medida.texto ?? "")"
     }
 }
 
 private struct SerieEditor: View {
     let ejercicio: Ejercicio?
+    let pesos: [Double]
+    let color: Color
     let hecha: (SerieHecha) -> Void
-    @State private var peso: Double?
+    @State private var peso: Double
     @State private var reps: Int
 
-    init(inicial: SerieHecha, ejercicio: Ejercicio?, hecha: @escaping (SerieHecha) -> Void) {
+    init(inicial: SerieHecha, ejercicio: Ejercicio?, pesos: [Double], color: Color,
+         hecha: @escaping (SerieHecha) -> Void) {
         self.ejercicio = ejercicio
+        self.pesos = pesos.sorted()
+        self.color = color
         self.hecha = hecha
-        _peso = State(initialValue: inicial.pesoKg)
+        _peso = State(initialValue: inicial.pesoKg ?? 0)
         _reps = State(initialValue: inicial.reps)
     }
 
+    private var conPeso: Bool {
+        (ejercicio?.carga ?? .corporal) != .corporal
+    }
+
     var body: some View {
-        if let carga = ejercicio?.carga, carga != .corporal {
-            LabeledContent(carga == .mancuernas ? "Kg por mancuerna" : "Kg totales") {
-                TextField("kg", value: $peso, format: .number)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                if conPeso {
+                    contador(peso.corto, ejercicio?.carga == .mancuernas ? "kg por mancuerna" : "kg totales",
+                             menos: { peso = siguiente(-1) }, mas: { peso = siguiente(1) })
+                }
+                contador("\(reps)", ejercicio?.medida.texto ?? "", menos: { reps = max(reps - 1, 1) },
+                         mas: { reps = min(reps + 1, 300) })
+            }
+            BotonGrande(texto: "Serie hecha", simbolo: "checkmark", color: color) {
+                hecha(SerieHecha(pesoKg: conPeso && peso > 0 ? peso : nil, reps: reps))
             }
         }
-        Stepper("\(reps) \(ejercicio?.medida.texto ?? "")", value: $reps, in: 1...300)
-        Button("Serie hecha") { hecha(SerieHecha(pesoKg: peso, reps: reps)) }
-            .buttonStyle(.glassProminent)
-            .frame(maxWidth: .infinity)
+    }
+
+    /// Con mancuernas salta entre las que hay; con barra, de 2,5 en 2,5.
+    private func siguiente(_ sentido: Double) -> Double {
+        if ejercicio?.carga == .mancuernas, !pesos.isEmpty {
+            let otro = sentido > 0 ? pesos.first { $0 > peso } : pesos.last { $0 < peso }
+            return otro ?? peso
+        }
+        return max(peso + sentido * (ejercicio?.carga == .barra ? 2.5 : 1), 0)
+    }
+
+    private func contador(_ valor: String, _ unidad: String, menos: @escaping () -> Void,
+                          mas: @escaping () -> Void) -> some View {
+        VStack(spacing: 6) {
+            Text(valor)
+                .font(.system(size: 40, weight: .heavy, design: .rounded))
+                .contentTransition(.numericText())
+            Text(unidad).font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            HStack(spacing: 18) {
+                Button("Menos", systemImage: "minus") { withAnimation(.snappy) { menos() } }
+                Button("Más", systemImage: "plus") { withAnimation(.snappy) { mas() } }
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.large)
+            .buttonRepeatBehavior(.enabled)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(color.opacity(0.12), in: .rect(cornerRadius: 20))
+        .sensoryFeedback(.selection, trigger: valor)
+    }
+}
+
+struct FinEntrenoView: View {
+    @Environment(\.dismiss) private var cerrar
+    let fin: FinEntreno
+
+    var body: some View {
+        let color = fin.entreno.grupo.color
+        ZStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 84))
+                        .foregroundStyle(color)
+                        .symbolEffect(.bounce, options: .repeat(2))
+                        .padding(.top, 36)
+                    Text("¡Entreno hecho!").font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                    Text(fin.entreno.grupo.texto).foregroundStyle(.secondary)
+                    HStack {
+                        Cifra(nombre: "Tiempo", valor: "\(max(Int(fin.duracion / 60), 1))", unidad: "min",
+                              simbolo: "clock.fill", color: color)
+                        Cifra(nombre: "Series", valor: "\(Estadisticas.series(fin.entreno))",
+                              simbolo: "repeat", color: color)
+                        Cifra(nombre: "Volumen", valor: Estadisticas.volumen(fin.entreno).corto, unidad: "kg",
+                              simbolo: "scalemass.fill", color: color)
+                    }
+                    .tarjeta()
+                    .aparecer(1)
+                    if !fin.records.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Récords nuevos").font(.headline)
+                            ForEach(fin.records, id: \.self) {
+                                Label($0, systemImage: "trophy.fill").foregroundStyle(Tema.ambar)
+                            }
+                        }
+                        .tarjeta()
+                        .aparecer(2)
+                    }
+                }
+                .padding(.horizontal)
+            }
+            Confeti()
+        }
+        .fondoApp(color)
+        .safeAreaInset(edge: .bottom) {
+            BotonGrande(texto: "Listo", simbolo: "checkmark", color: color) { cerrar() }.padding()
+        }
+        .sensoryFeedback(.success, trigger: fin.id)
     }
 }

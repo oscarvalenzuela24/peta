@@ -5,6 +5,8 @@ import WidgetKit
 struct PetaWidgets: WidgetBundle {
     var body: some Widget {
         ProximoWidget()
+        SemanaWidget()
+        PesoWidget()
         EntrenoActividad()
     }
 }

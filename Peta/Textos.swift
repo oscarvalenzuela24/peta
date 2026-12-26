@@ -18,16 +18,6 @@ extension Objetivo {
     }
 }
 
-extension Grupo {
-    var texto: String {
-        switch self {
-        case .completo: "Cuerpo completo"
-        case .tiron: "Tirón"
-        default: rawValue.capitalized
-        }
-    }
-}
-
 extension Lugar {
     var texto: String { rawValue.capitalized }
 }

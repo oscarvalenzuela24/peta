@@ -17,7 +17,7 @@ enum Avisos {
             guard cuando > .now else { continue }
             let contenido = UNMutableNotificationContent()
             contenido.title = "Entreno en 30 min"
-            contenido.body = "\(proximo.nombre) · \(proximo.minutos) min"
+            contenido.body = "\(proximo.grupo.texto) · \(proximo.minutos) min"
             contenido.sound = .default
             let fecha = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: cuando)
             centro.add(UNNotificationRequest(identifier: "sesion-\(i)", content: contenido,
@@ -59,7 +59,7 @@ enum Directo {
             for actividad in activas { await actividad.end(nil, dismissalPolicy: .immediate) }
             return
         }
-        let contenido = ActivityContent(state: estado, staleDate: nil)
+        let contenido = ActivityContent(state: estado, staleDate: estado.finDescanso)
         if activas.isEmpty {
             // Solo se puede crear con la app delante; si falla, se reintenta al volver.
             _ = try? Activity.request(attributes: DescansoAttributes(), content: contenido)

@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -51,3 +51,43 @@ jobs:
           name: Peta-${{ github.sha }}
           path: Peta.ipa
           retention-days: 30
+
+      # Capturas con datos inventados, para revisar el diseño sin iPhone.
+      - name: Screenshots in the simulator
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          xcodebuild -project Peta.xcodeproj -scheme Peta -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim build > sim.log 2>&1 \
+            || { grep -E "error:" sim.log | sort -u | head -50; exit 1; }
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          iphones = [x for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")]
+          print((([x for x in iphones if x["name"].endswith("Pro")]) or iphones)[0]["udid"])')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
+          xcrun simctl install "$device" sim/Build/Products/Debug-iphonesimulator/Peta.app
+          mkdir -p shots
+          shoot() {
+            xcrun simctl launch --terminate-running-process "$device" ivors.Peta -demo "$1" \
+              -AppleLanguages "(es)" -AppleLocale es_ES > /dev/null
+            sleep 5
+            xcrun simctl io "$device" screenshot "shots/$2-$1.png" > /dev/null 2>&1
+          }
+          xcrun simctl ui "$device" appearance dark
+          for p in hoy rutina plantilla ejercicios detalle entrenar encurso fin progreso fuerza pesada ajustes widgets directo inicio; do
+            shoot "$p" dark
+          done
+          xcrun simctl ui "$device" appearance light
+          for p in hoy rutina encurso progreso; do
+            shoot "$p" light
+          done
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: capturas-${{ github.sha }}
+          path: shots
+          retention-days: 7

@@ -1,50 +1,66 @@
 import ActivityKit
+import PetaCore
 import SwiftUI
 import WidgetKit
 
 struct EntrenoActividad: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DescansoAttributes.self) { contexto in
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(contexto.state.ejercicio).font(.headline)
-                        Text(contexto.state.detalle).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    cuenta(contexto.state).font(.title.monospacedDigit())
-                }
-                boton(contexto.state)
-            }
-            .padding()
+            VistaDirecto(estado: vigente(contexto))
+                .activityBackgroundTint(Tema.tinta.opacity(0.92))
+                .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { contexto in
-            DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Image(systemName: "dumbbell") }
-                DynamicIslandExpandedRegion(.trailing) { cuenta(contexto.state).monospacedDigit() }
+            let estado = vigente(contexto)
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Muneco(ejercicioId: estado.ejercicioId, color: estado.color).frame(width: 46, height: 46)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    cuenta(estado)
+                        .font(.title2.bold().monospacedDigit())
+                        .foregroundStyle(estado.color)
+                        .frame(maxWidth: 72)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    Text(estado.ejercicio).font(.headline).lineLimit(2).multilineTextAlignment(.center)
+                }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(contexto.state.ejercicio).font(.headline)
-                    Text(contexto.state.detalle).font(.caption)
-                    boton(contexto.state)
+                    VStack(spacing: 6) {
+                        Text(estado.detalle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        BarraSeries(hechas: estado.hechas, total: estado.total, color: estado.color)
+                        BotonesEntreno(estado: estado)
+                    }
                 }
             } compactLeading: {
-                Image(systemName: "dumbbell")
+                Muneco(ejercicioId: estado.ejercicioId, color: estado.color).frame(width: 24, height: 24)
             } compactTrailing: {
-                cuenta(contexto.state).monospacedDigit().frame(maxWidth: 48)
+                if estado.descanso != nil {
+                    cuenta(estado).monospacedDigit().foregroundStyle(estado.color).frame(maxWidth: 44)
+                } else {
+                    Text("\(estado.hechas)/\(estado.total)").monospacedDigit().foregroundStyle(estado.color)
+                }
             } minimal: {
-                Image(systemName: "dumbbell")
+                Anillo(progreso: Double(estado.hechas) / Double(max(estado.total, 1)), color: estado.color, grosor: 3)
             }
+            .keylineTint(estado.color)
         }
+    }
+
+    /// Pasado el fin del descanso el sistema marca el contenido como viejo: se quita la cuenta atrás.
+    private func vigente(_ contexto: ActivityViewContext<DescansoAttributes>) -> DescansoAttributes.ContentState {
+        var estado = contexto.state
+        if contexto.isStale {
+            estado.inicioDescanso = nil
+            estado.finDescanso = nil
+        }
+        return estado
     }
 
     @ViewBuilder private func cuenta(_ estado: DescansoAttributes.ContentState) -> some View {
-        if let fin = estado.finDescanso {
-            Text(timerInterval: min(estado.inicio, fin)...fin, countsDown: true).multilineTextAlignment(.trailing)
-        }
-    }
-
-    @ViewBuilder private func boton(_ estado: DescansoAttributes.ContentState) -> some View {
-        if !estado.terminado {
-            Button(intent: SerieHechaIntent()) { Label("Serie hecha", systemImage: "checkmark") }
+        if let descanso = estado.descanso {
+            Text(timerInterval: descanso, countsDown: true).multilineTextAlignment(.trailing)
+        } else {
+            Text(estado.inicioEntreno, style: .timer).multilineTextAlignment(.trailing)
         }
     }
 }

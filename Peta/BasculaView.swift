@@ -53,8 +53,10 @@ struct BasculaView: View {
                                      pesoKg: modelo.ultimaPesada?.pesoKg ?? 70)
         bascula.buscar(claves: claves, usuario: usuario) { medicion in
             modelo.cambiar {
-                $0.pesadas.append(Pesada(fecha: .now, pesoKg: medicion.pesoKg, grasaPct: medicion.grasaPct,
-                                         fuente: .bascula, aguaPct: medicion.aguaPct, musculoKg: medicion.musculoKg))
+                var pesada = Pesada(fecha: .now, pesoKg: medicion.pesoKg, grasaPct: medicion.grasaPct,
+                                    fuente: .bascula, aguaPct: medicion.aguaPct)
+                pesada.esqueleticoKg = medicion.musculoKg
+                $0.pesadas.append(pesada)
             }
         }
     }

@@ -42,9 +42,10 @@ struct AjustesView: View {
                                 if activar && !permitido { modelo.error = "Activa las notificaciones de Peta en Ajustes de iOS." }
                             }
                         }))
-                    NavigationLink("Báscula Huawei") { BasculaView() }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .fondoApp()
             .navigationTitle("Ajustes")
         }
     }

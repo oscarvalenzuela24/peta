@@ -1,3 +1,4 @@
+import PetaCore
 import SwiftUI
 import WidgetKit
 
@@ -7,24 +8,35 @@ struct Entrada: TimelineEntry {
 
     var proximo: Resumen.Proximo? { resumen?.proximos.first { $0.fecha > date } }
 
-    /// Al cambiar de semana el recuento anterior deja de valer.
-    var semana: (hechos: Int, total: Int)? {
-        guard let resumen, date < resumen.finSemana, resumen.total > 0 else { return nil }
-        return (resumen.hechos, resumen.total)
+    /// Al cambiar de semana lo hecho la anterior deja de valer.
+    var vigente: Resumen? {
+        guard var copia = resumen, let lunes = copia.semana.first?.fecha,
+              let fin = Calendar.current.date(byAdding: .day, value: 7, to: lunes), date >= fin else { return resumen }
+        let semanas = Int(date.timeIntervalSince(lunes) / (7 * 86_400))
+        copia.semana = copia.semana.compactMap { dia in
+            guard let fecha = Calendar.current.date(byAdding: .day, value: 7 * semanas, to: dia.fecha) else { return nil }
+            let grupo = copia.proximos.first { Calendar.current.isDate($0.fecha, inSameDayAs: fecha) }?.grupo
+            return Resumen.Dia(fecha: fecha, hecho: false, planeado: grupo)
+        }
+        return copia
     }
 }
 
 struct Proveedor: TimelineProvider {
-    func placeholder(in context: Context) -> Entrada { Entrada(date: .now, resumen: nil) }
+    func placeholder(in context: Context) -> Entrada { Entrada(date: .now, resumen: .ejemplo) }
 
     func getSnapshot(in context: Context, completion: @escaping (Entrada) -> Void) {
-        completion(Entrada(date: .now, resumen: Resumen.leer()))
+        completion(Entrada(date: .now, resumen: Resumen.leer() ?? (context.isPreview ? .ejemplo : nil)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entrada>) -> Void) {
         let resumen = Resumen.leer()
-        let cambios = (resumen?.proximos.map(\.fecha) ?? []) + [resumen?.finSemana].compactMap { $0 }
-        let fechas = [Date.now] + cambios.filter { $0 > .now }.sorted().prefix(10)
+        // Además de cada sesión, cada medianoche: cambian "hoy", "mañana" y la semana.
+        let medianoches = (1...7).compactMap {
+            Calendar.current.date(byAdding: .day, value: $0, to: Calendar.current.startOfDay(for: .now))
+        }
+        let cambios = (resumen?.proximos.map(\.fecha) ?? []) + medianoches
+        let fechas = [Date.now] + cambios.filter { $0 > .now }.sorted().prefix(12)
         completion(Timeline(entries: fechas.map { Entrada(date: $0, resumen: resumen) },
                             policy: .after(.now.addingTimeInterval(24 * 3600))))
     }
@@ -33,59 +45,62 @@ struct Proveedor: TimelineProvider {
 struct ProximoWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "proximo", provider: Proveedor()) { entrada in
-            ProximoVista(entrada: entrada).containerBackground(.fill.tertiary, for: .widget)
+            ProximoVista(entrada: entrada)
         }
         .configurationDisplayName("Próximo entreno")
-        .description("Tu siguiente sesión y cómo va la semana.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
+        .description("Tu siguiente sesión, la semana y el peso.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
+                            .accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }
 
-struct ProximoVista: View {
+private struct ProximoVista: View {
     @Environment(\.widgetFamily) private var familia
     let entrada: Entrada
 
     var body: some View {
-        switch familia {
-        case .accessoryCircular:
-            let semana = entrada.semana
-            Gauge(value: Double(semana?.hechos ?? 0), in: 0...Double(semana?.total ?? 1)) {
-                Image(systemName: "dumbbell")
-            } currentValueLabel: {
-                Text("\(semana?.hechos ?? 0)")
+        Group {
+            switch familia {
+            case .accessoryCircular: AccesorioCircular(resumen: entrada.vigente)
+            case .accessoryRectangular: AccesorioRectangular(resumen: entrada.vigente, proximo: entrada.proximo)
+            case .accessoryInline: AccesorioLinea(proximo: entrada.proximo)
+            case .systemMedium: WidgetProximoMediano(resumen: entrada.vigente, proximo: entrada.proximo)
+            case .systemLarge: WidgetGrande(resumen: entrada.vigente, ahora: entrada.date)
+            default: WidgetProximoPequeno(resumen: entrada.vigente, proximo: entrada.proximo)
             }
-            .gaugeStyle(.accessoryCircularCapacity)
-        case .systemMedium:
-            HStack(alignment: .top) {
-                proximo
-                Spacer()
-                VStack(alignment: .trailing) {
-                    if let semana = entrada.semana {
-                        Text("\(semana.hechos)/\(semana.total)").font(.title.bold())
-                        Text("esta semana").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if let peso = entrada.resumen?.pesoKg { Text("\(peso.formatted()) kg").font(.headline) }
-                    if let grasa = entrada.resumen?.grasaPct {
-                        Text("\(grasa.formatted(.number.precision(.fractionLength(1)))) % grasa").font(.caption)
-                    }
-                }
-            }
-        default:
-            proximo
         }
+        .containerBackground(for: .widget) {
+            switch familia {
+            case .systemSmall, .systemMedium, .systemLarge: FondoWidget(grupo: entrada.proximo?.grupo)
+            default: Color.clear
+            }
+        }
+        .widgetURL(URL(string: "peta://hoy"))
     }
+}
 
-    private var proximo: some View {
-        VStack(alignment: .leading) {
-            if let proximo = entrada.proximo {
-                Text(proximo.nombre).font(.headline)
-                Text(proximo.fecha, format: .dateTime.weekday().hour().minute()).font(.subheadline)
-                Text(proximo.fecha, style: .relative).font(.caption).foregroundStyle(.secondary)
-            } else {
-                Image(systemName: "dumbbell")
-                Text(entrada.resumen == nil ? "Abre Peta" : "Sin entrenos").font(.caption)
-            }
+struct PesoWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "peso", provider: Proveedor()) { entrada in
+            WidgetPeso(resumen: entrada.resumen)
+                .containerBackground(for: .widget) { FondoWidget(grupo: .completo) }
+                .widgetURL(URL(string: "peta://pesada"))
         }
+        .configurationDisplayName("Peso")
+        .description("Tu peso y su tendencia. Toca para apuntar.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
+struct SemanaWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "semana", provider: Proveedor()) { entrada in
+            WidgetSemana(resumen: entrada.vigente)
+                .containerBackground(for: .widget) { FondoWidget(grupo: .tiron) }
+                .widgetURL(URL(string: "peta://hoy"))
+        }
+        .configurationDisplayName("Semana")
+        .description("Entrenos hechos y tu racha.")
+        .supportedFamilies([.systemSmall])
     }
 }

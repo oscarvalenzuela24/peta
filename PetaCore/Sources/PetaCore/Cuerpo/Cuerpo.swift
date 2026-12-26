@@ -12,6 +12,15 @@ public struct Pesada: Codable, Sendable, Equatable, Identifiable {
     public var fuente: FuentePesada
     public var aguaPct: Double?
     public var musculoKg: Double?
+    public var esqueleticoKg: Double?
+    public var proteinaPct: Double?
+    public var huesoKg: Double?
+    public var grasaVisceral: Double?
+    public var metabolismoBasal: Double?
+    public var magraKg: Double?
+    public var edadCorporal: Double?
+    public var pulso: Double?
+    public var puntuacion: Double?
 
     public init(id: UUID = UUID(), fecha: Date, pesoKg: Double, grasaPct: Double? = nil,
                 fuente: FuentePesada = .manual, aguaPct: Double? = nil, musculoKg: Double? = nil) {
@@ -22,6 +31,96 @@ public struct Pesada: Codable, Sendable, Equatable, Identifiable {
         self.fuente = fuente
         self.aguaPct = aguaPct
         self.musculoKg = musculoKg
+    }
+}
+
+/// Los datos que la báscula enseña en Huawei Salud, además del peso y el IMC (que se calcula).
+public enum Indicador: String, Sendable, CaseIterable, Identifiable {
+    case grasa, esqueletico, musculo, agua, proteina, hueso, visceral, metabolismo, magra, edadCorporal, pulso, puntuacion
+
+    public var id: String { rawValue }
+
+    public var nombre: String {
+        switch self {
+        case .grasa: "Grasa corporal"
+        case .esqueletico: "Músculo esquelético"
+        case .musculo: "Masa muscular"
+        case .agua: "Agua corporal"
+        case .proteina: "Proteína"
+        case .hueso: "Masa ósea"
+        case .visceral: "Grasa visceral"
+        case .metabolismo: "Metabolismo basal"
+        case .magra: "Masa libre de grasa"
+        case .edadCorporal: "Edad corporal"
+        case .pulso: "Frecuencia cardíaca"
+        case .puntuacion: "Puntuación"
+        }
+    }
+
+    public var unidad: String {
+        switch self {
+        case .grasa, .agua, .proteina: "%"
+        case .esqueletico, .musculo, .hueso, .magra: "kg"
+        case .visceral: "nivel"
+        case .metabolismo: "kcal"
+        case .edadCorporal: "años"
+        case .pulso: "lpm"
+        case .puntuacion: "pts"
+        }
+    }
+
+    /// Valores que se aceptan al apuntarlo.
+    public var rango: ClosedRange<Double> {
+        switch self {
+        case .grasa: 3...70
+        case .esqueletico: 5...80
+        case .musculo: 10...120
+        case .agua: 20...80
+        case .proteina: 5...35
+        case .hueso: 0.5...8
+        case .visceral: 1...60
+        case .metabolismo: 500...5000
+        case .magra: 20...150
+        case .edadCorporal: 10...100
+        case .pulso: 30...220
+        case .puntuacion: 0...100
+        }
+    }
+
+    /// `true` si mejorar es bajar.
+    public var mejorBajar: Bool {
+        switch self {
+        case .grasa, .visceral, .edadCorporal, .pulso: true
+        default: false
+        }
+    }
+
+    public var campo: WritableKeyPath<Pesada, Double?> {
+        switch self {
+        case .grasa: \.grasaPct
+        case .esqueletico: \.esqueleticoKg
+        case .musculo: \.musculoKg
+        case .agua: \.aguaPct
+        case .proteina: \.proteinaPct
+        case .hueso: \.huesoKg
+        case .visceral: \.grasaVisceral
+        case .metabolismo: \.metabolismoBasal
+        case .magra: \.magraKg
+        case .edadCorporal: \.edadCorporal
+        case .pulso: \.pulso
+        case .puntuacion: \.puntuacion
+        }
+    }
+}
+
+public struct Punto: Sendable, Equatable, Identifiable {
+    public let fecha: Date
+    public let valor: Double
+    public var id: Date { fecha }
+
+    public init(fecha: Date, valor: Double) {
+        self.fecha = fecha
+        self.valor = valor
     }
 }
 
@@ -48,10 +147,10 @@ public struct MetricasCuerpo: Sendable, Equatable {
         grasaPct = pesada.grasaPct ?? max(deurenberg, 3)
         masaMagraKg = peso * (1 - grasaPct / 100)
 
-        // Katch-McArdle con grasa medida; si no, Mifflin-St Jeor.
-        tmb = pesada.grasaPct != nil
+        // El de la báscula manda; si no, Katch-McArdle con grasa medida o Mifflin-St Jeor.
+        tmb = pesada.metabolismoBasal ?? (pesada.grasaPct != nil
             ? 370 + 21.6 * masaMagraKg
-            : 10 * peso + 6.25 * perfil.alturaCm - 5 * edad + (hombre ? 5 : -161)
+            : 10 * peso + 6.25 * perfil.alturaCm - 5 * edad + (hombre ? 5 : -161))
         gastoDiario = tmb * perfil.actividad.factor
         // Nunca por debajo del metabolismo basal.
         caloriasObjetivo = max(gastoDiario * perfil.objetivo.ajusteCalorico, tmb)
@@ -60,6 +159,13 @@ public struct MetricasCuerpo: Sendable, Equatable {
 }
 
 public enum Tendencia {
+    /// Los valores apuntados de un indicador, del más antiguo al más reciente.
+    public static func serie(_ indicador: Indicador, _ pesadas: [Pesada]) -> [Punto] {
+        pesadas.sorted { $0.fecha < $1.fecha }.compactMap { pesada in
+            pesada[keyPath: indicador.campo].map { Punto(fecha: pesada.fecha, valor: $0) }
+        }
+    }
+
     /// Media de las pesadas de los 7 días naturales que acaban en el día de cada pesada.
     public static func mediaMovil(_ pesadas: [Pesada], calendario: Calendar) -> [(fecha: Date, pesoKg: Double)] {
         let orden = pesadas.sorted { $0.fecha < $1.fecha }

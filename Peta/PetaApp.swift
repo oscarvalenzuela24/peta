@@ -5,26 +5,53 @@ struct PetaApp: App {
     @State private var modelo: Modelo
 
     init() {
-        let modelo = Modelo()
+        var demo: String?
+        #if targetEnvironment(simulator)
+        demo = UserDefaults.standard.string(forKey: "demo")
+        #endif
+        let modelo = Modelo(demo: demo)
         _modelo = State(initialValue: modelo)
-        // El botón de la Live Activity puede arrancar la app en segundo plano.
-        SerieHechaIntent.manejador = { await modelo.marcarSiguiente() }
+        // Los botones de la Live Activity pueden arrancar la app en segundo plano.
+        BotonesDirecto.manejador = { await modelo.accionDirecto($0) }
     }
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if modelo.estado.perfil == nil {
-                    OnboardingView()
-                } else {
-                    PrincipalView()
+            raiz
+                .environment(modelo)
+                .tint(Tema.menta)
+                .alert("Aviso", isPresented: Binding(get: { modelo.error != nil },
+                                                     set: { if !$0 { modelo.error = nil } })) {
+                } message: {
+                    Text(modelo.error ?? "")
                 }
-            }
-            .environment(modelo)
-            .alert("Aviso", isPresented: Binding(get: { modelo.error != nil }, set: { if !$0 { modelo.error = nil } })) {
-            } message: {
-                Text(modelo.error ?? "")
-            }
+                .onOpenURL { url in
+                    switch url.host() {
+                    case "entrenar": modelo.pestaña = .entrenar
+                    case "pesada": modelo.apuntandoPeso = true
+                    default: modelo.pestaña = .hoy
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder private var raiz: some View {
+        #if targetEnvironment(simulator)
+        if modelo.demo == "widgets" || modelo.demo == "directo" {
+            GaleriaWidgets(directo: modelo.demo == "directo")
+        } else {
+            contenido
+        }
+        #else
+        contenido
+        #endif
+    }
+
+    @ViewBuilder private var contenido: some View {
+        if modelo.estado.perfil == nil {
+            OnboardingView()
+        } else {
+            PrincipalView()
         }
     }
 }
@@ -36,15 +63,31 @@ private struct PrincipalView: View {
     var body: some View {
         @Bindable var modelo = modelo
         TabView(selection: $modelo.pestaña) {
-            Tab("Hoy", systemImage: "sun.max", value: Pestaña.hoy) { HoyView() }
+            Tab("Hoy", systemImage: "sun.max.fill", value: Pestaña.hoy) { HoyView() }
             Tab("Rutina", systemImage: "calendar", value: Pestaña.rutina) { RutinaView() }
-            Tab("Entrenar", systemImage: "dumbbell", value: Pestaña.entrenar) { EntrenarView() }
+            Tab("Entrenar", systemImage: "dumbbell.fill", value: Pestaña.entrenar) { EntrenarView() }
             Tab("Progreso", systemImage: "chart.line.uptrend.xyaxis", value: Pestaña.progreso) { ProgresoView() }
-            Tab("Ajustes", systemImage: "gearshape", value: Pestaña.ajustes) { AjustesView() }
+            Tab("Ajustes", systemImage: "gearshape.fill", value: Pestaña.ajustes) { AjustesView() }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .sheet(isPresented: $modelo.apuntandoPeso) { PesadaView(original: nil, anterior: modelo.ultimaPesada) }
+        .sheet(item: $modelo.fin) { FinEntrenoView(fin: $0) }
         .onChange(of: fase, initial: true) { _, nueva in
             if nueva == .active { modelo.publicar() }
+        }
+        .onAppear {
+            switch modelo.demo {
+            case "rutina", "plantilla", "ejercicios", "detalle": modelo.pestaña = .rutina
+            case "entrenar", "encurso": modelo.pestaña = .entrenar
+            case "progreso", "fuerza": modelo.pestaña = .progreso
+            case "ajustes": modelo.pestaña = .ajustes
+            case "pesada": modelo.apuntandoPeso = true
+            case "fin":
+                if let entreno = modelo.estado.entrenos.last {
+                    modelo.fin = FinEntreno(entreno: entreno, duracion: 2_700, records: ["Sentadilla goblet"])
+                }
+            default: break
+            }
         }
     }
 }

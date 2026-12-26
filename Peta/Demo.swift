@@ -1,0 +1,122 @@
+#if targetEnvironment(simulator)
+import PetaCore
+import SwiftUI
+
+/// Datos inventados para las capturas de la CI. No existe en el iPhone.
+enum Demo {
+    static func estado(para pantalla: String) -> Estado {
+        var estado = Estado()
+        guard pantalla != "inicio" else { return estado }
+        let calendario = Calendar.current
+        let ahora = Date.now
+        func hace(_ dias: Int) -> Date { calendario.date(byAdding: .day, value: -dias, to: ahora)! }
+
+        estado.perfil = Perfil(sexo: .hombre, nacimiento: hace(30 * 365), alturaCm: 176,
+                               actividad: .moderada, objetivo: .perderGrasa)
+        for (n, dias) in [56, 49, 42, 35, 28, 21, 16, 12, 7, 4, 1].enumerated() {
+            let paso = Double(n)
+            var pesada = Pesada(fecha: hace(dias), pesoKg: 82.4 - paso * 0.42 + [0, 0.3, -0.2][n % 3],
+                                grasaPct: 22.1 - paso * 0.33, aguaPct: 54 + paso * 0.2, musculoKg: 59.5 + paso * 0.1)
+            pesada.esqueleticoKg = 33.1 + paso * 0.07
+            pesada.proteinaPct = 17.2 + paso * 0.05
+            pesada.huesoKg = 3.1
+            pesada.grasaVisceral = max(10 - paso * 0.3, 1).rounded()
+            pesada.metabolismoBasal = 1690 + paso * 4
+            pesada.magraKg = 63.8 + paso * 0.08
+            pesada.edadCorporal = (33 - paso * 0.4).rounded()
+            pesada.pulso = 68 - paso.truncatingRemainder(dividingBy: 4)
+            pesada.puntuacion = 72 + paso
+            estado.pesadas.append(pesada)
+        }
+
+        let hoy = calendario.component(.weekday, from: ahora)
+        estado.rutina = [DiaEntreno(diaSemana: hoy, hora: 23, minuto: 30, duracionMin: 45, grupo: .torso)]
+            + [(2, Grupo.pierna), (4, .empuje), (6, .tiron)].compactMap { dia, grupo in
+                let semana = (hoy + dia - 1) % 7 + 1
+                return semana == hoy ? nil : DiaEntreno(diaSemana: semana, hora: 18, duracionMin: 50, grupo: grupo)
+            }
+
+        let grupos: [Grupo] = [.torso, .pierna, .empuje, .tiron]
+        for (n, dias) in [52, 49, 45, 42, 38, 35, 31, 28, 24, 21, 17, 14, 10, 7, 4, 2].enumerated() {
+            let grupo = grupos[n % grupos.count]
+            let plan = Generador.generar(grupo: grupo, minutos: 45, inventario: estado.casa, historial: [])
+            let ejercicios = plan.map { paso in
+                EjercicioHecho(ejercicioId: paso.ejercicioId, series: (0..<paso.series).map { _ in
+                    SerieHecha(pesoKg: paso.pesoKg.map { $0 + Double(n / 4) * 2.5 }, reps: paso.repsMin + n % 3)
+                })
+            }
+            estado.entrenos.append(Entreno(fecha: hace(dias), grupo: grupo, lugar: .casa, ejercicios: ejercicios))
+        }
+
+        if pantalla == "encurso" {
+            let plan = Generador.generar(grupo: .torso, minutos: 45, inventario: estado.casa,
+                                         historial: estado.entrenos)
+            var curso = EnCurso(inicio: ahora.addingTimeInterval(-11 * 60), grupo: .torso, lugar: .casa, plan: plan)
+            for _ in 0..<((plan.first?.series ?? 0) + 1) {
+                if let i = curso.actual { curso.marcar(i, serie: curso.propuesta(i), ahora: ahora) }
+            }
+            estado.enCurso = curso
+        }
+        return estado
+    }
+}
+
+/// Los widgets y la Live Activity pintados dentro de la app, para poder fotografiarlos.
+struct GaleriaWidgets: View {
+    let directo: Bool
+    private let resumen = Resumen.ejemplo
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                if directo {
+                    VistaDirecto(estado: estado(descansando: true)).modifier(Tarjeta())
+                    VistaDirecto(estado: estado(descansando: false)).modifier(Tarjeta())
+                } else {
+                    HStack(spacing: 16) {
+                        marco(.torso, 170, 170) { WidgetProximoPequeno(resumen: resumen, proximo: resumen.proximos[0]) }
+                        marco(.completo, 170, 170) { WidgetPeso(resumen: resumen) }
+                    }
+                    marco(.torso, 356, 170) { WidgetProximoMediano(resumen: resumen, proximo: resumen.proximos[0]) }
+                    marco(.torso, 356, 372) { WidgetGrande(resumen: resumen, ahora: .now) }
+                    HStack(spacing: 16) {
+                        marco(.tiron, 170, 170) { WidgetSemana(resumen: resumen) }
+                        VStack(spacing: 12) {
+                            AccesorioCircular(resumen: resumen)
+                            AccesorioRectangular(resumen: resumen, proximo: resumen.proximos[0])
+                        }
+                        .frame(width: 170)
+                        .foregroundStyle(.white)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical)
+        }
+        .background(Color(red: 0.12, green: 0.13, blue: 0.2))
+    }
+
+    private func marco(_ grupo: Grupo, _ ancho: Double, _ alto: Double,
+                       @ViewBuilder _ contenido: () -> some View) -> some View {
+        contenido()
+            .padding(16)
+            .frame(width: ancho, height: alto)
+            .background { FondoWidget(grupo: grupo) }
+            .clipShape(.rect(cornerRadius: 24))
+    }
+
+    private struct Tarjeta: ViewModifier {
+        func body(content: Content) -> some View {
+            content.background(Tema.tinta, in: .rect(cornerRadius: 24)).padding(.horizontal, 12)
+        }
+    }
+
+    private func estado(descansando: Bool) -> DescansoAttributes.ContentState {
+        DescansoAttributes.ContentState(
+            ejercicio: "Press banca con mancuernas", ejercicioId: "press-mancuernas", grupo: "torso",
+            detalle: "Serie 2/4 · 8 reps · 17,5 kg", serie: 2, series: 4, hechas: 5, total: 18,
+            inicioEntreno: .now.addingTimeInterval(-720), inicioDescanso: descansando ? .now : nil,
+            finDescanso: descansando ? .now.addingTimeInterval(90) : nil, terminado: false)
+    }
+}
+#endif
