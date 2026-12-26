@@ -10,13 +10,18 @@ public struct Pesada: Codable, Sendable, Equatable, Identifiable {
     public var pesoKg: Double
     public var grasaPct: Double?
     public var fuente: FuentePesada
+    public var aguaPct: Double?
+    public var musculoKg: Double?
 
-    public init(id: UUID = UUID(), fecha: Date, pesoKg: Double, grasaPct: Double? = nil, fuente: FuentePesada = .manual) {
+    public init(id: UUID = UUID(), fecha: Date, pesoKg: Double, grasaPct: Double? = nil,
+                fuente: FuentePesada = .manual, aguaPct: Double? = nil, musculoKg: Double? = nil) {
         self.id = id
         self.fecha = fecha
         self.pesoKg = pesoKg
         self.grasaPct = grasaPct
         self.fuente = fuente
+        self.aguaPct = aguaPct
+        self.musculoKg = musculoKg
     }
 }
 

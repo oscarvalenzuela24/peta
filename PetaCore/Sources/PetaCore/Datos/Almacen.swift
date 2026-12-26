@@ -5,8 +5,34 @@ public struct Estado: Codable, Sendable, Equatable {
     public var pesadas: [Pesada] = []
     public var rutina: [DiaEntreno] = []
     public var bloqueos: [Bloqueo] = []
+    public var entrenos: [Entreno] = []
+    public var enCurso: EnCurso?
+    public var casa = Inventario()
+    public var gimnasio = Inventario()
+    public var lugar = Lugar.casa
+    public var avisos = false
 
     public init() {}
+
+    /// Las claves que faltan se quedan con su valor por defecto: así se leen los datos de versiones anteriores.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        perfil = try c.decodeIfPresent(Perfil.self, forKey: .perfil)
+        pesadas = try c.decodeIfPresent([Pesada].self, forKey: .pesadas) ?? []
+        rutina = try c.decodeIfPresent([DiaEntreno].self, forKey: .rutina) ?? []
+        bloqueos = try c.decodeIfPresent([Bloqueo].self, forKey: .bloqueos) ?? []
+        entrenos = try c.decodeIfPresent([Entreno].self, forKey: .entrenos) ?? []
+        enCurso = try c.decodeIfPresent(EnCurso.self, forKey: .enCurso)
+        casa = try c.decodeIfPresent(Inventario.self, forKey: .casa) ?? Inventario()
+        gimnasio = try c.decodeIfPresent(Inventario.self, forKey: .gimnasio) ?? Inventario()
+        lugar = try c.decodeIfPresent(Lugar.self, forKey: .lugar) ?? .casa
+        avisos = try c.decodeIfPresent(Bool.self, forKey: .avisos) ?? false
+    }
+
+    public subscript(inventario lugar: Lugar) -> Inventario {
+        get { lugar == .casa ? casa : gimnasio }
+        set { if lugar == .casa { casa = newValue } else { gimnasio = newValue } }
+    }
 }
 
 public struct Almacen: Sendable {

@@ -30,6 +30,15 @@ jobs:
             build 2>&1 | tee build.log | tail -n 40 \
             || { grep -E "error:" build.log | sort -u | head -100; exit 1; }
 
+      # AltStore y SideStore leen de la firma qué App Group pide cada bundle: se firma ad-hoc solo con eso.
+      - name: Declare the app group
+        run: |
+          set -euo pipefail
+          app=build/Build/Products/Release-iphoneos/Peta.app
+          codesign --force --sign - --entitlements Peta.entitlements "$app/PlugIns/PetaWidgets.appex"
+          codesign --force --sign - --entitlements Peta.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+
       # Sin firmar: AltStore, SideStore o Sideloadly firman con tu Apple ID.
       - name: Package .ipa
         run: |

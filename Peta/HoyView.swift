@@ -9,10 +9,22 @@ struct HoyView: View {
         NavigationStack {
             List {
                 Section("Próximo entreno") {
-                    if let sesion = modelo.sesiones.first(where: { ($0.inicio ?? .distantPast) > .now }) {
+                    if modelo.estado.enCurso != nil {
+                        Button("Seguir el entreno en curso") { modelo.pestaña = .entrenar }
+                    } else if let sesion = modelo.pendientes.first {
                         FilaSesion(sesion: sesion)
+                        Button("Entrenar") { modelo.pestaña = .entrenar }
                     } else {
                         Text("Sin entrenos programados").foregroundStyle(.secondary)
+                        Button("Crear rutina") { modelo.pestaña = .rutina }
+                    }
+                }
+                let semana = modelo.semana
+                if semana.total > 0 {
+                    Section("Esta semana") {
+                        ProgressView(value: Double(semana.hechos), total: Double(semana.total)) {
+                            Text("\(semana.hechos) de \(semana.total) entrenos")
+                        }
                     }
                 }
                 if let pesada = modelo.ultimaPesada, let m = modelo.metricas {

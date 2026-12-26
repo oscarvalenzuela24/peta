@@ -27,3 +27,22 @@ extension Grupo {
         }
     }
 }
+
+extension Lugar {
+    var texto: String { rawValue.capitalized }
+}
+
+extension Aparato {
+    var texto: String {
+        switch self {
+        case .mancuernas: "Mancuernas"
+        case .barra: "Barra y discos"
+        case .bancoInclinable: "Banco inclinable"
+        case .bancoAbdominal: "Banco abdominal curvo"
+        case .torre: "Torre de dominadas y fondos"
+        case .trx: "TRX"
+        case .eliptica: "Elíptica"
+        case .caminadora: "Caminadora"
+        }
+    }
+}
