@@ -71,6 +71,37 @@ enum Demo {
     }
 }
 
+extension Demo {
+    /// Una pantalla «Peso» inventada, con la disposición de Huawei Salud, para probar la lectura.
+    @MainActor static func captura() -> Data? {
+        let textos: [(String, Double, Double, Double)] = [
+            ("Weight", 115, 150, 38), ("2:40 PM", 322, 220, 26), ("74.30 kg", 258, 312, 72),
+            ("BMI", 74, 588, 26), ("23.1", 74, 640, 36),
+            ("Body fat percentage", 295, 588, 19), ("19.4 %", 295, 640, 36),
+            ("Skeletal muscle mass", 515, 588, 17), ("33.2 kg", 516, 640, 36),
+            ("Visceral fat", 74, 768, 26), ("7.0 Level", 74, 820, 36),
+            ("Basal metabolic rate", 295, 768, 19), ("1,702 kcal/d", 295, 820, 27),
+            ("Body water", 516, 768, 26), ("55.1 %", 516, 820, 36),
+            ("Bone mineral content", 74, 948, 18), ("2.90 kg", 74, 1000, 36),
+            ("Protein", 295, 948, 26), ("18.3 %", 295, 1000, 36),
+            ("Fat-free mass", 516, 948, 26), ("59.9 kg", 516, 1000, 36),
+            ("Heart rate", 74, 1128, 26), ("71 bpm", 74, 1180, 36),
+        ]
+        let pantalla = ZStack(alignment: .topLeading) {
+            Color(white: 0.08)
+            ForEach(Array(textos.enumerated()), id: \.offset) { _, texto in
+                Text(texto.0)
+                    .font(.system(size: texto.3))
+                    .foregroundStyle(Color(white: 0.9))
+                    .fixedSize()
+                    .offset(x: texto.1, y: texto.2 - texto.3 / 2)
+            }
+        }
+        .frame(width: 739, height: 1600, alignment: .topLeading)
+        return ImageRenderer(content: pantalla).uiImage?.pngData()
+    }
+}
+
 /// Los widgets y la Live Activity pintados dentro de la app, para poder fotografiarlos.
 struct GaleriaWidgets: View {
     let directo: Bool

@@ -90,6 +90,12 @@ struct PesadaView: View {
             .onAppear { escribiendoPeso = original == nil && modelo.demo == nil }
             .sensoryFeedback(.success, trigger: guardada)
             .onChange(of: fotos) { Task { await leer() } }
+            #if targetEnvironment(simulator)
+            .task {
+                guard modelo.demo == "captura", let datos = Demo.captura() else { return }
+                aplicar(await Self.reconocer(datos))
+            }
+            #endif
         }
     }
 
@@ -123,6 +129,10 @@ struct PesadaView: View {
             guard let datos = try? await foto.loadTransferable(type: Data.self) else { continue }
             total.fundir(await Self.reconocer(datos))
         }
+        aplicar(total)
+    }
+
+    private func aplicar(_ total: LecturaBascula) {
         guard total.cuantos > 0 else {
             aviso = "No encontré datos. Usa una captura de la pantalla «Peso» de Huawei Salud."
             return

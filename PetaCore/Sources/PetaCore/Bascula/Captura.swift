@@ -123,7 +123,16 @@ public enum LectorCaptura {
         peticion.recognitionLevel = .accurate
         peticion.usesLanguageCorrection = false
         peticion.recognitionLanguages = ["en-US", "es-ES"]
-        try VNImageRequestHandler(cgImage: imagen).perform([peticion])
+        do {
+            try VNImageRequestHandler(cgImage: imagen).perform([peticion])
+        } catch {
+            // Sin motor neuronal (máquinas virtuales) se reintenta solo con la CPU.
+            for (fase, aparatos) in try peticion.supportedComputeStageDevices {
+                let cpu = aparatos.first { if case .cpu = $0 { true } else { false } }
+                peticion.setComputeDevice(cpu, for: fase)
+            }
+            try VNImageRequestHandler(cgImage: imagen).perform([peticion])
+        }
         let textos = (peticion.results ?? []).compactMap { resultado -> TextoLeido? in
             guard let texto = resultado.topCandidates(1).first?.string else { return nil }
             let caja = resultado.boundingBox
