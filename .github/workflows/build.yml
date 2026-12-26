@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test PetaCore
+        working-directory: PetaCore
+        run: swift test
+
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodebuild -project Peta.xcodeproj -scheme Peta -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -n 40 \
+            || { grep -E "error:" build.log | sort -u | head -100; exit 1; }
+
+      # Sin firmar: AltStore, SideStore o Sideloadly firman con tu Apple ID.
+      - name: Package .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Peta.app Payload/
+          zip -qry Peta.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Peta-${{ github.sha }}
+          path: Peta.ipa
+          retention-days: 30
