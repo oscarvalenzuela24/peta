@@ -31,10 +31,11 @@ enum Demo {
 
         let hoy = calendario.component(.weekday, from: ahora)
         estado.rutina = [DiaEntreno(diaSemana: hoy, hora: 23, minuto: 30, duracionMin: 45, grupo: .torso)]
-            + [(2, Grupo.pierna), (4, .empuje), (6, .tiron)].compactMap { dia, grupo in
-                let semana = (hoy + dia - 1) % 7 + 1
-                return semana == hoy ? nil : DiaEntreno(diaSemana: semana, hora: 18, duracionMin: 50, grupo: grupo)
-            }
+        let otros: [(Int, Grupo)] = [(2, .pierna), (4, .empuje), (6, .tiron)]
+        for (dia, grupo) in otros {
+            let semana: Int = (hoy + dia - 1) % 7 + 1
+            estado.rutina.append(DiaEntreno(diaSemana: semana, hora: 18, duracionMin: 50, grupo: grupo))
+        }
 
         let grupos: [Grupo] = [.torso, .pierna, .empuje, .tiron]
         for (n, dias) in [52, 49, 45, 42, 38, 35, 31, 28, 24, 21, 17, 14, 10, 7, 4, 2].enumerated() {

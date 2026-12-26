@@ -30,6 +30,11 @@ public struct EjercicioPlan: Codable, Sendable, Equatable {
 public struct EjercicioHecho: Codable, Sendable, Equatable {
     public var ejercicioId: String
     public var series: [SerieHecha]
+
+    public init(ejercicioId: String, series: [SerieHecha]) {
+        self.ejercicioId = ejercicioId
+        self.series = series
+    }
 }
 
 public struct Entreno: Codable, Sendable, Equatable, Identifiable {
