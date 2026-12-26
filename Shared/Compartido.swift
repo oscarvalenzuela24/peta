@@ -36,20 +36,25 @@ nonisolated struct Resumen: Codable, Sendable {
 
     /// Para la galería de widgets y la vista previa.
     static var ejemplo: Resumen {
-        let hoy = Calendar.current.startOfDay(for: .now)
-        let dias = (0..<7).map { n in
-            Dia(fecha: hoy.addingTimeInterval(Double(n - 2) * 86_400), hecho: n == 0 || n == 1,
-                planeado: n == 2 || n == 4 ? .completo : nil)
+        let hoy: Date = Calendar.current.startOfDay(for: Date())
+        let un: TimeInterval = 86_400
+        var dias: [Dia] = []
+        for n in 0..<7 {
+            let fecha: Date = hoy.addingTimeInterval(TimeInterval(n - 2) * un)
+            let hecho: Bool = n < 2
+            let planeado: Grupo? = (n == 2 || n == 4) ? Grupo.completo : nil
+            dias.append(Dia(fecha: fecha, hecho: hecho, planeado: planeado))
         }
-        return Resumen(
-            proximos: [
-                Proximo(fecha: .now.addingTimeInterval(5_400), grupo: .torso, minutos: 45,
-                        ejercicios: ["press-mancuernas", "remo-barra", "militar"]),
-                Proximo(fecha: .now.addingTimeInterval(93_000), grupo: .pierna, minutos: 50, ejercicios: ["goblet"]),
-                Proximo(fecha: .now.addingTimeInterval(266_000), grupo: .completo, minutos: 45, ejercicios: ["rdl"]),
-            ],
-            semana: dias, racha: 4, pesos: [79.8, 79.5, 79.6, 79.0, 78.7, 78.9, 78.2],
-            pesoKg: 78.2, grasaPct: 18.4, musculoKg: 58.1)
+        let ahora = Date()
+        let torso = Proximo(fecha: ahora.addingTimeInterval(5_400), grupo: .torso, minutos: 45,
+                            ejercicios: ["press-mancuernas", "remo-barra", "militar"])
+        let pierna = Proximo(fecha: ahora.addingTimeInterval(93_000), grupo: .pierna, minutos: 50,
+                             ejercicios: ["goblet"])
+        let completo = Proximo(fecha: ahora.addingTimeInterval(266_000), grupo: .completo, minutos: 45,
+                               ejercicios: ["rdl"])
+        let pesos: [Double] = [79.8, 79.5, 79.6, 79.0, 78.7, 78.9, 78.2]
+        return Resumen(proximos: [torso, pierna, completo], semana: dias, racha: 4, pesos: pesos,
+                       pesoKg: 78.2, grasaPct: 18.4, musculoKg: 58.1)
     }
 
     private static let fichero: URL? = {
