@@ -139,11 +139,6 @@ private struct EnCursoView: View {
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
                 }
-                if let pendiente = curso.sinValorar {
-                    valoracion(pendiente)
-                        .id(pendiente)
-                        .transition(.scale.combined(with: .opacity))
-                }
                 if let record {
                     Label(record, systemImage: "trophy.fill")
                         .font(.headline)
@@ -175,7 +170,6 @@ private struct EnCursoView: View {
             .animation(.spring(duration: 0.4), value: activo)
             .animation(.spring(duration: 0.4), value: curso.finDescanso)
             .animation(.spring(duration: 0.4), value: record)
-            .animation(.spring(duration: 0.4), value: curso.sinValorar)
         }
         .fondoApp(curso.grupo.color)
         .navigationTitle(curso.grupo.texto)
@@ -195,6 +189,12 @@ private struct EnCursoView: View {
                 Button("Descartar", systemImage: "trash", role: .destructive) { descartando = true }
             }
         }
+        // Cerrar la hoja sin contestar cuenta como «justo».
+        .sheet(item: Binding(get: { curso.sinValorar.map(Pendiente.init) }, set: { nuevo in
+            if nuevo == nil, let id = modelo.estado.enCurso?.sinValorar { modelo.valorar(id, .justo) }
+        })) { pendiente in
+            ValoracionView(ejercicioId: pendiente.id, color: curso.grupo.color) { modelo.valorar(pendiente.id, $0) }
+        }
         .confirmationDialog("¿Descartar este entreno?", isPresented: $descartando, titleVisibility: .visible) {
             Button("Descartar", role: .destructive) { modelo.descartar() }
         }
@@ -210,25 +210,6 @@ private struct EnCursoView: View {
             try? await Task.sleep(for: .seconds(fin.timeIntervalSinceNow))
             if !Task.isCancelled { modelo.saltarDescanso() }
         }
-    }
-
-    private func valoracion(_ ejercicioId: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("¿Cómo se sintió \(Catalogo.ejercicio(ejercicioId)?.nombre.lowercased() ?? "el ejercicio")?")
-                .font(.headline)
-            HStack(spacing: 6) {
-                ForEach(Sensacion.allCases, id: \.self) { sensacion in
-                    Button {
-                        modelo.valorar(ejercicioId, sensacion)
-                    } label: {
-                        Text(sensacion.texto).font(.caption.bold()).lineLimit(2, reservesSpace: true)
-                            .multilineTextAlignment(.center).frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glass)
-                }
-            }
-        }
-        .tarjeta()
     }
 
     private func descanso(_ fin: Date) -> some View {
@@ -326,6 +307,42 @@ private struct EnCursoView: View {
     private func texto(_ serie: SerieHecha, _ ejercicio: Ejercicio?) -> String {
         let peso = serie.pesoKg.map { "\($0.corto) kg × " } ?? ""
         return "\(peso)\(serie.reps) \(ejercicio?.medida.texto ?? "")"
+    }
+}
+
+private struct Pendiente: Identifiable {
+    let id: String
+}
+
+private struct ValoracionView: View {
+    let ejercicioId: String
+    let color: Color
+    let elegir: (Sensacion) -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 14) {
+                Muneco(ejercicioId: ejercicioId, animado: true, color: color).frame(width: 70, height: 70)
+                VStack(alignment: .leading) {
+                    Text("¿Cómo se sintió?").font(.title3.bold())
+                    Text(Catalogo.ejercicio(ejercicioId)?.nombre ?? "").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                ForEach(Sensacion.allCases, id: \.self) { sensacion in
+                    Button {
+                        elegir(sensacion)
+                    } label: {
+                        Text(sensacion.texto).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                }
+            }
+        }
+        .padding(20)
+        .presentationDetents([.height(250)])
     }
 }
 
