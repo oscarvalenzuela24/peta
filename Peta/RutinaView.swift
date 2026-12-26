@@ -25,8 +25,13 @@ struct RutinaView: View {
                     NavigationLink(value: Destino.catalogo) { enlaceCatalogo }
                         .buttonStyle(.plain)
                         .aparecer(3)
-                    Titulo("Tu semana")
-                    semana
+                    if let turno = modelo.estado.turno {
+                        Titulo("Tu turno")
+                        tarjeta(turno)
+                    } else {
+                        Titulo("Tu semana")
+                        semana
+                    }
                     Titulo("Bloqueos")
                     bloqueos
                 }
@@ -37,7 +42,10 @@ struct RutinaView: View {
             .navigationTitle("Rutina")
             .toolbar {
                 Menu("Añadir", systemImage: "plus") {
-                    Button("Día de entreno", systemImage: "calendar.badge.plus") { creando = true }
+                    if modelo.estado.turno == nil {
+                        Button("Día de entreno", systemImage: "calendar.badge.plus") { creando = true }
+                    }
+                    Button("Turno y horario", systemImage: "arrow.triangle.2.circlepath") { modelo.ajustando = true }
                     Button("Bloqueo", systemImage: "nosign") { bloqueando = true }
                 }
             }
@@ -179,6 +187,34 @@ struct RutinaView: View {
             }
             Spacer()
             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+        }
+        .tarjeta()
+    }
+
+    private func tarjeta(_ turno: Turno) -> some View {
+        let nombres = { (dias: Set<Int>) in
+            [2, 3, 4, 5, 6, 7, 1].filter(dias.contains)
+                .map { modelo.calendario.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", ")
+        }
+        let texto: String = switch turno.tipo {
+        case .fijo: "Entrenas \(nombres(turno.diasLibre))"
+        case .diaSiDiaNo:
+            turno.entrenaTrabajando ? "Fuerza los días libres y cardio los de trabajo" : "Entrenas los días que descansas"
+        case .semanaSiSemanaNo:
+            "\(turno.libre(.now, modelo.calendario) ? "Semana libre" : "Semana de trabajo"): " +
+            nombres(turno.libre(.now, modelo.calendario) ? turno.diasLibre : turno.diasTrabajo)
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(texto, systemImage: "arrow.triangle.2.circlepath").font(.headline)
+            Text("\(turno.hora):\(String(format: "%02d", turno.minuto)) · \(turno.minutosLibre) min · \(turno.reparto.texto)")
+                .font(.subheadline).foregroundStyle(.secondary)
+            HStack {
+                Button("Cambiar") { modelo.ajustando = true }.buttonStyle(.glassProminent)
+                Button("Usar días sueltos") {
+                    withAnimation { modelo.cambiar { $0.turno = nil } }
+                }
+                .buttonStyle(.glass)
+            }
         }
         .tarjeta()
     }

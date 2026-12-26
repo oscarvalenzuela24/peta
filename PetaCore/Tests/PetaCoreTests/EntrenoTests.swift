@@ -27,12 +27,15 @@ private func entreno(_ id: String, _ series: [SerieHecha], grupo: Grupo = .empuj
 @Test func dobleProgresion() {
     let llenas = [SerieHecha(pesoKg: 10, reps: 12), SerieHecha(pesoKg: 10, reps: 12)]
     let cortas = [SerieHecha(pesoKg: 10, reps: 12), SerieHecha(pesoKg: 10, reps: 9)]
-    let mancuernas = Catalogo.ejercicio("press-mancuernas")!
-    let barra = Catalogo.ejercicio("militar")!
-    let inv = Inventario()
-    #expect(Generador.peso(mancuernas, repsMax: 12, inventario: inv, historial: [entreno("press-mancuernas", llenas)]) == 12.5)
-    #expect(Generador.peso(mancuernas, repsMax: 12, inventario: inv, historial: [entreno("press-mancuernas", cortas)]) == 10)
-    #expect(Generador.peso(barra, repsMax: 12, inventario: inv, historial: [entreno("militar", llenas)]) == 12.5)
+    var rapido = Condicion()
+    rapido.ritmo = .rapido
+    func peso(_ id: String, _ series: [SerieHecha]) -> Double? {
+        Progresion.conPeso(Catalogo.ejercicio(id)!, repsMin: 8, repsMax: 12, inventario: Inventario(),
+                           historial: [entreno(id, series)], condicion: rapido).pesoKg
+    }
+    #expect(peso("press-mancuernas", llenas) == 12.5)
+    #expect(peso("press-mancuernas", cortas) == 10)
+    #expect(peso("militar", llenas) == 12.5)
 }
 
 @Test func recordYEntrenoEnCurso() {

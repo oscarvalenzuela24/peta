@@ -12,50 +12,45 @@ public enum Generador {
         }
     }
 
-    public static func generar(grupo: Grupo, minutos: Int, inventario: Inventario, historial: [Entreno]) -> [EjercicioPlan] {
+    public static func generar(grupo: Grupo, minutos: Int, inventario: Inventario, historial: [Entreno],
+                               condicion: Condicion = Condicion()) -> [EjercicioPlan] {
         // Alterna entre las dos primeras opciones de cada patrón según las veces que se ha hecho el grupo.
         let vuelta = historial.filter { $0.grupo == grupo }.count
         let cuantos = max(2, minutos / 8)
         let series = minutos < 25 ? 2 : 3
         var elegidos: [Ejercicio] = []
 
+        let flojos = condicion.flojos
         for patron in patrones(grupo).prefix(cuantos) {
-            let libres = Catalogo.todos.filter { candidato in
+            let posibles = Catalogo.todos.filter { candidato in
                 candidato.patron == patron && candidato.disponible(en: inventario)
+                    && !condicion.excluidos.contains(candidato.id)
                     && !elegidos.contains { $0.id == candidato.id }
             }
+            let holgados = posibles.filter { !flojos.contains($0.id) }
+            let libres = holgados.isEmpty ? posibles : holgados
             guard !libres.isEmpty else { continue }
             elegidos.append(libres[vuelta % min(2, libres.count)])
         }
 
-        return elegidos.map { plan($0, series: series, minutos: minutos, inventario: inventario, historial: historial) }
+        return elegidos.map {
+            plan($0, series: series, minutos: minutos, inventario: inventario, historial: historial, condicion: condicion)
+        }
     }
 
-    static func plan(_ ejercicio: Ejercicio, series: Int, minutos: Int,
-                     inventario: Inventario, historial: [Entreno]) -> EjercicioPlan {
-        switch ejercicio.medida {
-        case .minutos:
+    static func plan(_ ejercicio: Ejercicio, series: Int, minutos: Int, inventario: Inventario,
+                     historial: [Entreno], condicion: Condicion) -> EjercicioPlan {
+        if ejercicio.medida == .minutos {
             return EjercicioPlan(ejercicioId: ejercicio.id, series: 1, repsMin: minutos, repsMax: minutos,
                                  pesoKg: nil, descansoSeg: 0)
-        case .segundos:
-            return EjercicioPlan(ejercicioId: ejercicio.id, series: series, repsMin: 30, repsMax: 60,
-                                 pesoKg: nil, descansoSeg: 60)
-        case .repeticiones:
-            return EjercicioPlan(ejercicioId: ejercicio.id, series: series, repsMin: 8, repsMax: 12,
-                                 pesoKg: peso(ejercicio, repsMax: 12, inventario: inventario, historial: historial),
-                                 descansoSeg: ejercicio.carga == .barra ? 120 : 90)
         }
-    }
-
-    /// Doble progresión: se sube de peso cuando todas las series llegan al máximo de repeticiones.
-    static func peso(_ ejercicio: Ejercicio, repsMax: Int, inventario: Inventario, historial: [Entreno]) -> Double? {
-        guard ejercicio.carga != .corporal,
-              let series = Historial.ultimaVez(ejercicio.id, en: historial),
-              let usado = series.compactMap(\.pesoKg).max() else { return nil }
-        guard series.count >= 2, series.allSatisfy({ $0.reps >= repsMax }) else { return usado }
-        if ejercicio.carga == .barra {
-            return usado + 2 * (inventario.discosKg.min() ?? 1.25)
-        }
-        return inventario.mancuernasKg.filter { $0 > usado }.min() ?? usado
+        let propuesta = ejercicio.carga == .corporal
+            ? Progresion.sinPeso(ejercicio, historial: historial, condicion: condicion)
+            : Progresion.conPeso(ejercicio, repsMin: 8, repsMax: 12, inventario: inventario,
+                                 historial: historial, condicion: condicion)
+        let descanso = ejercicio.medida == .segundos ? 60 : ejercicio.carga == .barra ? 120 : 90
+        return EjercicioPlan(ejercicioId: ejercicio.id, series: series, repsMin: propuesta.repsMin,
+                             repsMax: propuesta.repsMax, pesoKg: propuesta.pesoKg, descansoSeg: descanso,
+                             motivo: propuesta.motivo)
     }
 }

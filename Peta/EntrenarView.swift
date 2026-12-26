@@ -61,6 +61,9 @@ private struct PrepararView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(Catalogo.ejercicio(paso.ejercicioId)?.nombre ?? paso.ejercicioId).font(.headline)
                                 Text(descripcion(paso)).font(.subheadline).foregroundStyle(.secondary)
+                                if let motivo = paso.motivo {
+                                    Text(motivo).font(.caption.bold()).foregroundStyle(grupo.color)
+                                }
                             }
                             .multilineTextAlignment(.leading)
                             Spacer()
@@ -136,6 +139,11 @@ private struct EnCursoView: View {
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
                 }
+                if let pendiente = curso.sinValorar {
+                    valoracion(pendiente)
+                        .id(pendiente)
+                        .transition(.scale.combined(with: .opacity))
+                }
                 if let record {
                     Label(record, systemImage: "trophy.fill")
                         .font(.headline)
@@ -167,6 +175,7 @@ private struct EnCursoView: View {
             .animation(.spring(duration: 0.4), value: activo)
             .animation(.spring(duration: 0.4), value: curso.finDescanso)
             .animation(.spring(duration: 0.4), value: record)
+            .animation(.spring(duration: 0.4), value: curso.sinValorar)
         }
         .fondoApp(curso.grupo.color)
         .navigationTitle(curso.grupo.texto)
@@ -201,6 +210,25 @@ private struct EnCursoView: View {
             try? await Task.sleep(for: .seconds(fin.timeIntervalSinceNow))
             if !Task.isCancelled { modelo.saltarDescanso() }
         }
+    }
+
+    private func valoracion(_ ejercicioId: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("¿Cómo se sintió \(Catalogo.ejercicio(ejercicioId)?.nombre.lowercased() ?? "el ejercicio")?")
+                .font(.headline)
+            HStack(spacing: 6) {
+                ForEach(Sensacion.allCases, id: \.self) { sensacion in
+                    Button {
+                        modelo.valorar(ejercicioId, sensacion)
+                    } label: {
+                        Text(sensacion.texto).font(.caption.bold()).lineLimit(2, reservesSpace: true)
+                            .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                }
+            }
+        }
+        .tarjeta()
     }
 
     private func descanso(_ fin: Date) -> some View {
@@ -244,6 +272,10 @@ private struct EnCursoView: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.plain)
+            if let motivo = paso.motivo {
+                Label(motivo, systemImage: "lightbulb.fill").font(.caption.bold()).foregroundStyle(Tema.ambar)
+                    .multilineTextAlignment(.center)
+            }
             if let ultima = Historial.ultimaVez(paso.ejercicioId, en: modelo.estado.entrenos) {
                 Text("Última vez: \(ultima.map { texto($0, ejercicio) }.joined(separator: " · "))")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)

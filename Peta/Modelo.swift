@@ -21,6 +21,7 @@ final class Modelo {
     var error: String?
     var pestaña = Pestaña.hoy
     var apuntandoPeso = false
+    var ajustando = false
     var fin: FinEntreno?
     /// Lo que se ha pedido entrenar desde otra pantalla.
     var grupoElegido: Grupo?
@@ -69,7 +70,11 @@ final class Modelo {
     // MARK: Calendario
 
     var sesiones: [Sesion] {
-        Motor(calendario: calendario).planificar(estado.rutina, bloqueos: estado.bloqueos, hoy: .now)
+        let motor = Motor(calendario: calendario)
+        if let turno = estado.turno {
+            return motor.planificar(turno, bloqueos: estado.bloqueos, hoy: .now)
+        }
+        return motor.planificar(estado.rutina, bloqueos: estado.bloqueos, hoy: .now)
     }
 
     func entrenado(el dia: Date) -> Bool {
@@ -97,7 +102,39 @@ final class Modelo {
     }
 
     func aplicar(_ plantilla: Plantilla, hora: Int, minuto: Int, duracion: Int) {
-        cambiar { $0.rutina = plantilla.rutina(hora: hora, minuto: minuto, duracionMin: duracion) }
+        cambiar {
+            $0.rutina = plantilla.rutina(hora: hora, minuto: minuto, duracionMin: duracion)
+            $0.turno = nil
+        }
+    }
+
+    // MARK: Adaptación
+
+    func ajustar(_ condicion: Condicion, turno: Turno?) {
+        cambiar {
+            $0.condicion = condicion
+            $0.turno = turno
+        }
+    }
+
+    func guardar(marca: Marca, de ejercicioId: String) {
+        cambiar {
+            var condicion = $0.condicion ?? Condicion()
+            condicion.marcas[ejercicioId] = marca
+            $0.condicion = condicion
+        }
+    }
+
+    func excluir(_ ejercicioId: String, _ excluido: Bool) {
+        cambiar {
+            var condicion = $0.condicion ?? Condicion()
+            if excluido { condicion.excluidos.insert(ejercicioId) } else { condicion.excluidos.remove(ejercicioId) }
+            $0.condicion = condicion
+        }
+    }
+
+    func valorar(_ ejercicioId: String, _ sensacion: Sensacion) {
+        cambiar { $0.enCurso?.valorar(ejercicioId, sensacion) }
     }
 
     func guardar(dia: DiaEntreno) {
@@ -148,7 +185,8 @@ final class Modelo {
 
     func plan(_ grupo: Grupo, minutos: Int) -> [EjercicioPlan] {
         Generador.generar(grupo: grupo, minutos: minutos,
-                          inventario: estado[inventario: estado.lugar], historial: estado.entrenos)
+                          inventario: estado[inventario: estado.lugar], historial: estado.entrenos,
+                          condicion: estado.condicion ?? Condicion())
     }
 
     func preparar(_ grupo: Grupo, minutos: Int) {

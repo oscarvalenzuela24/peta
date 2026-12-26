@@ -27,6 +27,9 @@ struct AjustesView: View {
                         }
                     }
                 }
+                Section("Tu plan") {
+                    Button("Test, turno y ritmo de subida", systemImage: "wand.and.sparkles") { modelo.ajustando = true }
+                }
                 Section("Equipo") {
                     ForEach(Lugar.allCases, id: \.self) { lugar in
                         NavigationLink(lugar.texto) { EquipoView(lugar: lugar) }

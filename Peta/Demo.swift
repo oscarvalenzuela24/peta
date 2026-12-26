@@ -52,6 +52,12 @@ enum Demo {
             estado.entrenos.append(Entreno(fecha: hace(dias), grupo: grupo, lugar: .casa, ejercicios: ejercicios))
         }
 
+        if pantalla == "detalle" || pantalla == "marcas" {
+            var condicion = Condicion()
+            condicion.marcas["press-mancuernas"] = Marca(pesoKg: 25, reps: 8, sensacion: .justo, fecha: ahora)
+            estado.condicion = condicion
+        }
+
         if pantalla == "encurso" {
             let plan = Generador.generar(grupo: .torso, minutos: 45, inventario: estado.casa,
                                          historial: estado.entrenos)

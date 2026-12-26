@@ -78,6 +78,7 @@ struct CatalogoView: View {
 struct EjercicioView: View {
     @Environment(Modelo.self) private var modelo
     let ejercicioId: String
+    @State private var apuntando = false
 
     var body: some View {
         let ejercicio = Catalogo.ejercicio(ejercicioId)
@@ -115,6 +116,9 @@ struct EjercicioView: View {
                     }
                     .tarjeta()
                 }
+                if let ejercicio {
+                    nivel(ejercicio, color: color)
+                }
                 if let ultima = Historial.ultimaVez(ejercicioId, en: entrenos) {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
@@ -145,6 +149,36 @@ struct EjercicioView: View {
         .fondoApp(color)
         .navigationTitle(ejercicio?.nombre ?? "Ejercicio")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $apuntando) {
+            if let ejercicio {
+                MarcaView(ejercicio: ejercicio, marca: modelo.estado.condicion?.marcas[ejercicioId])
+            }
+        }
+    }
+
+    private func nivel(_ ejercicio: Ejercicio, color: Color) -> some View {
+        let marca = modelo.estado.condicion?.marcas[ejercicio.id]
+        return VStack(alignment: .leading, spacing: 12) {
+            if ejercicio.carga != .corporal {
+                if let marca {
+                    let trabajo = Progresion.pesoSugerido(marca, ejercicio: ejercicio,
+                                                          inventario: modelo.estado[inventario: modelo.estado.lugar])
+                    HStack {
+                        Cifra(nombre: "Tu máximo", valor: "\(marca.pesoKg.corto) × \(marca.reps)", unidad: "kg", color: color)
+                        Cifra(nombre: "Para trabajar", valor: trabajo.corto, unidad: "kg", simbolo: "scope", color: color)
+                    }
+                }
+                Button(marca == nil ? "¿Cuánto levantas?" : "Actualizar mi máximo", systemImage: "dumbbell.fill") {
+                    apuntando = true
+                }
+                .buttonStyle(.glass)
+            }
+            Toggle("No puedo hacerlo o me molesta", isOn: Binding(
+                get: { modelo.estado.condicion?.excluidos.contains(ejercicio.id) ?? false },
+                set: { modelo.excluir(ejercicio.id, $0) }))
+                .tint(Tema.coral)
+        }
+        .tarjeta()
     }
 }
 

@@ -22,6 +22,9 @@ struct HoyView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    if modelo.estado.condicion == nil {
+                        TarjetaTest().aparecer(0)
+                    }
                     TarjetaProximo(sesion: siguiente).aparecer(0)
                     TarjetaSemana().aparecer(1)
                     TarjetaCuerpo().aparecer(2)
@@ -38,6 +41,34 @@ struct HoyView: View {
                 Button("Registrar pesada", systemImage: "scalemass.fill") { modelo.apuntandoPeso = true }
             }
         }
+    }
+}
+
+private struct TarjetaTest: View {
+    @Environment(Modelo.self) private var modelo
+
+    var body: some View {
+        Button {
+            modelo.ajustando = true
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "wand.and.sparkles")
+                    .font(.title2)
+                    .foregroundStyle(Tema.tinta)
+                    .frame(width: 48, height: 48)
+                    .background(Tema.menta, in: .circle)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Adapta Peta a ti").font(.headline)
+                    Text("Tu turno, tus fuerzas y lo que no puedes hacer. Dos minutos.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .tarjeta()
+        }
+        .buttonStyle(.plain)
     }
 }
 

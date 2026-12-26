@@ -11,6 +11,10 @@ public struct Estado: Codable, Sendable, Equatable {
     public var gimnasio = Inventario()
     public var lugar = Lugar.casa
     public var avisos = false
+    /// `nil` hasta que se hace el test.
+    public var condicion: Condicion?
+    /// Con turno, la rutina por días de la semana no se usa.
+    public var turno: Turno?
 
     public init() {}
 
@@ -27,6 +31,8 @@ public struct Estado: Codable, Sendable, Equatable {
         gimnasio = try c.decodeIfPresent(Inventario.self, forKey: .gimnasio) ?? Inventario()
         lugar = try c.decodeIfPresent(Lugar.self, forKey: .lugar) ?? .casa
         avisos = try c.decodeIfPresent(Bool.self, forKey: .avisos) ?? false
+        condicion = try c.decodeIfPresent(Condicion.self, forKey: .condicion)
+        turno = try c.decodeIfPresent(Turno.self, forKey: .turno)
     }
 
     public subscript(inventario lugar: Lugar) -> Inventario {

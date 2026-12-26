@@ -43,6 +43,21 @@ public struct Motor: Sendable {
         return sesiones.sorted { ($0.inicio ?? $0.diaOriginal) < ($1.inicio ?? $1.diaOriginal) }
     }
 
+    /// Las sesiones de un turno. Un día bloqueado se pierde: el turno no tiene huecos a los que moverlo.
+    public func planificar(_ turno: Turno, bloqueos: [Bloqueo], hoy: Date, semanas: Int = 2) -> [Sesion] {
+        let primerDia = calendario.startOfDay(for: hoy)
+        guard let semana = calendario.dateInterval(of: .weekOfYear, for: hoy) else { return [] }
+        let base = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
+        return (0..<semanas * 7).compactMap { n in
+            let dia = sumar(n, a: semana.start)
+            guard dia >= primerDia, !bloqueado(dia, bloqueos),
+                  let toca = turno.toca(dia, calendario: calendario) else { return nil }
+            let plan = DiaEntreno(id: base, diaSemana: calendario.component(.weekday, from: dia), hora: turno.hora,
+                                  minuto: turno.minuto, duracionMin: toca.minutos, grupo: toca.grupo)
+            return sesion(plan, original: dia, en: dia, bloqueos: bloqueos)
+        }
+    }
+
     /// El día libre más cercano de la misma semana; si no hay, de la siguiente.
     private func hueco(para grupo: Grupo, desde dia: Date, primerDia: Date,
                        ocupados: [Date: Grupo], bloqueos: [Bloqueo]) -> Date? {

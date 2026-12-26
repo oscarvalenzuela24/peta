@@ -72,6 +72,9 @@ private struct PrincipalView: View {
         .tabBarMinimizeBehavior(.onScrollDown)
         .sheet(isPresented: $modelo.apuntandoPeso) { PesadaView(original: nil, anterior: modelo.ultimaPesada) }
         .sheet(item: $modelo.fin) { FinEntrenoView(fin: $0) }
+        .sheet(isPresented: $modelo.ajustando) {
+            AjusteView(estado: modelo.estado, paso: modelo.demo == "marcas" ? 3 : 0, demo: modelo.demo != nil)
+        }
         .onChange(of: fase, initial: true) { _, nueva in
             if nueva == .active { modelo.publicar() }
         }
@@ -82,6 +85,7 @@ private struct PrincipalView: View {
             case "progreso", "fuerza": modelo.pestaña = .progreso
             case "ajustes": modelo.pestaña = .ajustes
             case "pesada": modelo.apuntandoPeso = true
+            case "turno", "marcas": modelo.ajustando = true
             case "fin":
                 if let entreno = modelo.estado.entrenos.last {
                     modelo.fin = FinEntreno(entreno: entreno, duracion: 2_700, records: ["Sentadilla goblet"])

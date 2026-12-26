@@ -1,4 +1,5 @@
 import PetaCore
+import PhotosUI
 import SwiftUI
 
 /// Apuntar una pesada con todo lo que enseña la báscula. Solo el peso es obligatorio.
@@ -12,6 +13,9 @@ struct PesadaView: View {
     @State private var textos: [Indicador: String]
     @State private var guardada = false
     @FocusState private var escribiendoPeso: Bool
+    @State private var fotos: [PhotosPickerItem] = []
+    @State private var leyendo = false
+    @State private var aviso: String?
 
     init(original: Pesada?, anterior: Pesada?) {
         self.original = original
@@ -41,6 +45,17 @@ struct PesadaView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    PhotosPicker(selection: $fotos, maxSelectionCount: 3, matching: .images) {
+                        HStack {
+                            Label("Leer de una captura", systemImage: "text.viewfinder").font(.headline)
+                            Spacer()
+                            if leyendo { ProgressView() }
+                        }
+                    }
+                } footer: {
+                    Text(aviso ?? "Elige la captura de la báscula en Huawei Salud. Se lee en tu iPhone.")
+                }
                 Section {
                     VStack(spacing: 8) {
                         TextField(anterior?.pesoKg.corto ?? "0", text: $peso)
@@ -74,6 +89,7 @@ struct PesadaView: View {
             }
             .onAppear { escribiendoPeso = original == nil && modelo.demo == nil }
             .sensoryFeedback(.success, trigger: guardada)
+            .onChange(of: fotos) { Task { await leer() } }
         }
     }
 
@@ -93,6 +109,39 @@ struct PesadaView: View {
                 }
             }
         }
+    }
+
+    private func leer() async {
+        guard !fotos.isEmpty else { return }
+        leyendo = true
+        defer {
+            leyendo = false
+            fotos = []
+        }
+        var total = LecturaBascula()
+        for foto in fotos {
+            guard let datos = try? await foto.loadTransferable(type: Data.self) else { continue }
+            total.fundir(await Self.reconocer(datos))
+        }
+        guard total.cuantos > 0 else {
+            aviso = "No encontré datos. Usa una captura de la pantalla «Peso» de Huawei Salud."
+            return
+        }
+        escribiendoPeso = false
+        withAnimation {
+            if let kilos = total.pesoKg { peso = kilos.formatted(.number.grouping(.never)) }
+            for (indicador, valor) in total.valores {
+                textos[indicador] = valor.formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
+            }
+        }
+        aviso = total.pesoKg == nil
+            ? "Leídos \(total.cuantos) datos, pero no el peso. Escríbelo y revisa el resto."
+            : "Leídos \(total.cuantos) datos. Revísalos antes de guardar."
+    }
+
+    @concurrent nonisolated private static func reconocer(_ datos: Data) async -> LecturaBascula {
+        guard let imagen = UIImage(data: datos)?.cgImage else { return LecturaBascula() }
+        return (try? LectorCaptura.leer(imagen)) ?? LecturaBascula()
     }
 
     private func guardar() {
