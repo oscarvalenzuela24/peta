@@ -5,7 +5,7 @@ public enum Patron: String, Sendable {
     case biceps, triceps, hombroLateral, posterior, gemelos
 
     /// Ejercicios que aíslan un músculo pequeño.
-    var esAccesorio: Bool {
+    public var esAccesorio: Bool {
         switch self {
         case .biceps, .triceps, .hombroLateral, .posterior, .gemelos: true
         default: false
