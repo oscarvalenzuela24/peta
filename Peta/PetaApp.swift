@@ -81,6 +81,7 @@ private struct PrincipalView: View {
         #if targetEnvironment(simulator)
         .sheet(isPresented: .constant(modelo.demo == "cambiar")) { CambiarView(ejercicioId: "dominadas") }
         .sheet(isPresented: .constant(modelo.demo == "conexiones")) { NavigationStack { ConexionesView() } }
+        .sheet(isPresented: .constant(modelo.demo == "discos")) { NavigationStack { EquipoView(lugar: .casa) } }
         #endif
         .onChange(of: fase, initial: true) { _, nueva in
             if nueva == .active {
@@ -91,9 +92,9 @@ private struct PrincipalView: View {
         .onAppear {
             switch modelo.demo {
             case "rutina", "plantilla", "ejercicios", "detalle": modelo.pestaña = .rutina
-            case "entrenar", "encurso": modelo.pestaña = .entrenar
+            case "entrenar", "encurso", "primera": modelo.pestaña = .entrenar
             case "progreso", "fuerza": modelo.pestaña = .progreso
-            case "ajustes", "conexiones": modelo.pestaña = .ajustes
+            case "ajustes", "conexiones", "discos": modelo.pestaña = .ajustes
             case "pesada", "captura": modelo.apuntandoPeso = true
             case "turno", "marcas", "objetivo": modelo.ajustando = true
             case "fin":

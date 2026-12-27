@@ -169,3 +169,41 @@ private func alas(_ d: Int, _ hora: Int, _ minuto: Int = 0) -> Date {
     #expect(Ciclo.semana(entrenos, hoy: dia(22), calendario: calendario) == 6)
     #expect(Ciclo.semana([], hoy: dia(22), calendario: calendario) == 1)
 }
+
+private let misDiscos = Inventario(barraKg: 10, discos: Discos(
+    barra: [Disco(peso: 10, libras: true, cantidad: 8)],
+    mancuerna: [Disco(peso: 2.5, cantidad: 6), Disco(peso: 1.25, cantidad: 6)], mangoKg: 2))
+
+@Test func losPesosSalenDeLosDiscosContados() {
+    let press = Catalogo.ejercicio("press-mancuernas")!
+    let goblet = Catalogo.ejercicio("goblet")!
+    let militar = Catalogo.ejercicio("militar")!
+    // Con dos mancuernas, un disco de cada tamaño por extremo; con una, tres.
+    #expect(misDiscos.pesos(para: press) == [2, 4.5, 7, 9.5])
+    #expect(misDiscos.pesos(para: goblet).last == 24.5)
+    // En la barra van los suyos y los de las mancuernas: 4 de 10 lb, 3 de 2,5 y 3 de 1,25 por lado.
+    #expect(misDiscos.pesos(para: militar).last == 68.79)
+    #expect(misDiscos.montaje(9.5, para: press) == "Por lado: 1 de 2,5 kg + 1 de 1,25 kg"
+            || misDiscos.montaje(9.5, para: press) == "Por lado: 1 de 2.5 kg + 1 de 1.25 kg")
+    #expect(misDiscos.montaje(8, para: press) == nil)
+    let pierna = Generador.generar(grupo: .pierna, minutos: 45, inventario: misDiscos, historial: [])
+    #expect(pierna.contains { $0.ejercicioId == "peso-muerto" || $0.ejercicioId == "hip-thrust" })
+}
+
+@Test func lasSeriesDeAproximacionSubenHastaElPesoDeTrabajo() {
+    let series = Calentamiento.aproximacion(9.5, pesos: [2, 4.5, 7, 9.5])
+    #expect(series.map(\.kg) == [2, 4.5, 7])
+    #expect(Calentamiento.aproximacion(2, pesos: [2, 4.5]).isEmpty)
+}
+
+@Test func laDescargaSePosponeSiSigueMejorando() {
+    func con(_ d: Int, _ kg: Double) -> Entreno {
+        Entreno(fecha: dia(d), grupo: .torso, lugar: .casa, ejercicios: ["press-mancuernas", "curl"].map {
+            EjercicioHecho(ejercicioId: $0, series: [SerieHecha(pesoKg: kg, reps: 10)])
+        })
+    }
+    let igual = (1...5).map { con(21 - $0 * 7, 10) }
+    #expect(Descarga.aviso(igual, hoy: dia(22), calendario: calendario)?.activa == true)
+    let subiendo = (1...5).map { con(21 - $0 * 7, 20 - Double($0)) }
+    #expect(Descarga.aviso(subiendo, hoy: dia(22), calendario: calendario)?.activa == false)
+}

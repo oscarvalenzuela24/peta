@@ -9,7 +9,7 @@ struct AgendaView: View {
 
     var body: some View {
         HStack {
-            Label(modelo.semanaCiclo == Ciclo.largo ? "Semana de descarga" : "Semana \(modelo.semanaCiclo) de \(Ciclo.largo)",
+            Label(modelo.descarga?.activa == true ? "Semana de descarga" : "Semana \(modelo.semanaCiclo) de \(Ciclo.largo)",
                   systemImage: "arrow.triangle.2.circlepath")
             Spacer()
             NavigationLink { ConexionesView() } label: {

@@ -71,6 +71,16 @@ enum Demo {
             }
             estado.enCurso = curso
         }
+        if pantalla == "discos" || pantalla == "primera" {
+            estado.casa.barraKg = 10
+            estado.casa.discos = Discos(barra: [Disco(peso: 10, libras: true, cantidad: 8)],
+                                        mancuerna: [Disco(peso: 2.5, cantidad: 6), Disco(peso: 1.25, cantidad: 6)])
+        }
+        if pantalla == "primera" {
+            let plan = Generador.generar(grupo: .pierna, minutos: 45, inventario: estado.casa,
+                                         historial: estado.entrenos)
+            estado.enCurso = EnCurso(inicio: ahora, grupo: .pierna, lugar: .casa, plan: plan)
+        }
         return estado
     }
 }

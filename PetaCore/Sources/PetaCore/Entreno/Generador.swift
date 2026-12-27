@@ -58,7 +58,12 @@ public enum Generador {
                     // Ni el que ya se cambió por uno que está puesto.
                     && !elegidos.contains { $0.id == condicion.sustituciones?[candidato.id] }
             }
-            let holgados = posibles.filter { !flojos.contains($0.id) }
+            var holgados = posibles.filter { !flojos.contains($0.id) }
+            // Con mancuernas que se quedan cortas, los ejercicios grandes van con barra.
+            if Self.pesaPoco(inventario), [.bisagra, .tironHorizontal, .empujeHorizontal, .empujeVertical].contains(patron),
+               holgados.contains(where: { $0.carga == .barra }) {
+                holgados.removeAll { $0.carga == .mancuernas }
+            }
             let libres = holgados.isEmpty ? posibles : holgados
             guard !libres.isEmpty else { continue }
             var elegido = libres[vuelta % min(2, libres.count)]
@@ -92,6 +97,12 @@ public enum Generador {
                               historial: historial, condicion: condicion, objetivo: objetivo))
         }
         return pasos
+    }
+
+    /// Si con dos mancuernas armadas no se llega a 15 kg en cada una.
+    static func pesaPoco(_ inventario: Inventario) -> Bool {
+        guard inventario.discos != nil, let press = Catalogo.ejercicio("press-mancuernas") else { return false }
+        return (inventario.pesos(para: press).last ?? 0) < 15
     }
 
     /// Un ejercicio suelto, con las series y pesos que tocarían hoy.

@@ -25,17 +25,22 @@ private func entreno(_ id: String, _ series: [SerieHecha], grupo: Grupo = .empuj
 }
 
 @Test func dobleProgresion() {
-    let llenas = [SerieHecha(pesoKg: 10, reps: 12), SerieHecha(pesoKg: 10, reps: 12)]
-    let cortas = [SerieHecha(pesoKg: 10, reps: 12), SerieHecha(pesoKg: 10, reps: 9)]
+    func series(_ kg: Double, _ segunda: Int = 12) -> [SerieHecha] {
+        [SerieHecha(pesoKg: kg, reps: 12), SerieHecha(pesoKg: kg, reps: segunda)]
+    }
     var rapido = Condicion()
     rapido.ritmo = .rapido
-    func peso(_ id: String, _ series: [SerieHecha]) -> Double? {
+    func propuesta(_ id: String, _ series: [SerieHecha]) -> Progresion.Propuesta {
         Progresion.conPeso(Catalogo.ejercicio(id)!, repsMin: 8, repsMax: 12, inventario: Inventario(),
-                           historial: [entreno(id, series)], condicion: rapido).pesoKg
+                           historial: [entreno(id, series)], condicion: rapido)
     }
-    #expect(peso("press-mancuernas", llenas) == 12.5)
-    #expect(peso("press-mancuernas", cortas) == 10)
-    #expect(peso("militar", llenas) == 12.5)
+    #expect(propuesta("press-mancuernas", series(17.5)).pesoKg == 20)
+    #expect(propuesta("press-mancuernas", series(17.5, 9)).pesoKg == 17.5)
+    #expect(propuesta("militar", series(40)).pesoKg == 42.5)
+    // De 10 a 12,5 kg es un 25 % más: se suman repeticiones antes de subir.
+    let salto = propuesta("press-mancuernas", series(10))
+    #expect(salto.pesoKg == 10)
+    #expect(salto.repsMin == 13)
 }
 
 @Test func recordYEntrenoEnCurso() {

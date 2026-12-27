@@ -110,11 +110,22 @@ final class Modelo {
         Ciclo.semana(estado.entrenos, hoy: .now, calendario: calendario)
     }
 
+    var descarga: Descarga.Aviso? {
+        Descarga.aviso(estado.entrenos, hoy: .now, calendario: calendario)
+    }
+
     /// Por qué hoy va una serie menos; `nil` si va normal.
     var motivoSuave: String? {
-        if semanaCiclo == Ciclo.largo { return "Semana de descarga: una serie menos para recuperar y seguir subiendo." }
+        if let descarga, descarga.activa { return descarga.motivo }
         if let sueño = salud?.sueño, sueño < 6 { return "Has dormido poco: hoy una serie menos." }
         return nil
+    }
+
+    /// Hay barra o mancuernas en casa y todavía no se han contado los discos.
+    var faltanDiscos: Bool {
+        let inventario = estado[inventario: estado.lugar]
+        return estado.lugar == .casa && inventario.discos == nil
+            && !inventario.aparatos.isDisjoint(with: [.barra, .mancuernas])
     }
 
     // MARK: Conexiones

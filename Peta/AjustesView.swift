@@ -67,12 +67,13 @@ struct AjustesView: View {
     }
 }
 
-private struct EquipoView: View {
+struct EquipoView: View {
     @Environment(Modelo.self) private var modelo
     let lugar: Lugar
     @State private var mancuernas = ""
     @State private var barra = 20.0
     @State private var discos = ""
+    @State private var contados: Discos?
 
     var body: some View {
         Form {
@@ -91,14 +92,34 @@ private struct EquipoView: View {
                         }))
                 }
             }
-            Section("Pesos en kg, separados por espacios") {
-                TextField("Mancuernas", text: $mancuernas)
-                LabeledContent("Barra") {
+            Section {
+                Toggle("Armo los pesos con discos", isOn: Binding(
+                    get: { contados != nil },
+                    set: { contados = $0 ? Self.habituales : nil }))
+                LabeledContent("Barra sola (kg)") {
                     TextField("kg", value: $barra, format: .number)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                 }
-                TextField("Discos", text: $discos)
+                if contados != nil {
+                    LabeledContent("Mancuerna sin discos (kg)") {
+                        TextField("kg", value: Binding(get: { contados?.mangoKg ?? 0 },
+                                                       set: { contados?.mangoKg = max($0, 0) }), format: .number)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+            } footer: {
+                Text("Pesa la barra y el mango sin discos ni topes: cambian todos los cálculos.")
+            }
+            if contados != nil {
+                seccion("Discos que solo entran en la barra", \.barra)
+                seccion("Discos de mancuerna (total para las dos)", \.mancuerna)
+            } else {
+                Section("Pesos en kg, separados por espacios") {
+                    TextField("Mancuernas", text: $mancuernas)
+                    TextField("Discos", text: $discos)
+                }
             }
         }
         .keyboardType(.numbersAndPunctuation)
@@ -108,12 +129,48 @@ private struct EquipoView: View {
             mancuernas = escribir(inventario.mancuernasKg)
             barra = inventario.barraKg
             discos = escribir(inventario.discosKg)
+            contados = inventario.discos
         }
         .onDisappear {
             modelo.cambiar {
                 $0[inventario: lugar].mancuernasKg = leer(mancuernas)
                 $0[inventario: lugar].barraKg = barra
                 $0[inventario: lugar].discosKg = leer(discos)
+                $0[inventario: lugar].discos = contados
+            }
+        }
+    }
+
+    /// Punto de partida: se corrige con los botones.
+    private static let habituales = Discos(
+        barra: [Disco(peso: 10, libras: true, cantidad: 8)],
+        mancuerna: [Disco(peso: 2.5, cantidad: 6), Disco(peso: 1.25, cantidad: 6)])
+
+    private static let medidas = [0.5, 1, 1.25, 2, 2.5, 5, 10, 15, 20].map { Disco(peso: $0, cantidad: 4) }
+        + [2.5, 5, 10, 25, 35, 45].map { Disco(peso: $0, libras: true, cantidad: 4) }
+
+    private func seccion(_ titulo: String, _ campo: WritableKeyPath<Discos, [Disco]> & Sendable) -> some View {
+        let lista = contados?[keyPath: campo] ?? []
+        return Section(titulo) {
+            ForEach(lista, id: \.texto) { disco in
+                Stepper("\(disco.cantidad) de \(disco.texto)", value: Binding(
+                    get: { disco.cantidad },
+                    set: { cantidad in
+                        guard let i = contados?[keyPath: campo].firstIndex(where: { $0.texto == disco.texto }) else {
+                            return
+                        }
+                        if cantidad > 0 {
+                            contados?[keyPath: campo][i].cantidad = cantidad
+                        } else {
+                            contados?[keyPath: campo].remove(at: i)
+                        }
+                    }), in: 0...40)
+            }
+            Menu("Añadir otro disco", systemImage: "plus") {
+                ForEach(Self.medidas.filter { medida in !lista.contains { $0.texto == medida.texto } }, id: \.texto) {
+                    medida in
+                    Button(medida.texto) { contados?[keyPath: campo].append(medida) }
+                }
             }
         }
     }

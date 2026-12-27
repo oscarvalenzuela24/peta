@@ -28,24 +28,26 @@ public enum Progresion {
 
     /// Baja al peso que de verdad se puede montar.
     static func redondear(_ kilos: Double, ejercicio: Ejercicio, inventario: Inventario) -> Double {
-        if ejercicio.carga == .mancuernas {
-            let pesos = inventario.mancuernasKg.sorted()
-            return pesos.last { $0 <= kilos + 0.01 } ?? pesos.first ?? kilos
+        if ejercicio.carga == .barra, inventario.discos == nil {
+            let paso = 2 * (inventario.discosKg.min() ?? 1.25)
+            return inventario.barraKg + max(((kilos - inventario.barraKg) / paso).rounded(.down), 0) * paso
         }
-        let paso = 2 * (inventario.discosKg.min() ?? 1.25)
-        return inventario.barraKg + max(((kilos - inventario.barraKg) / paso).rounded(.down), 0) * paso
+        let pesos = inventario.pesos(para: ejercicio)
+        return pesos.last { $0 <= kilos + 0.01 } ?? pesos.first ?? kilos
     }
 
     static func subir(_ kilos: Double, ejercicio: Ejercicio, inventario: Inventario) -> Double {
-        if ejercicio.carga == .barra { return kilos + 2 * (inventario.discosKg.min() ?? 1.25) }
-        return inventario.mancuernasKg.filter { $0 > kilos }.min() ?? kilos
+        if ejercicio.carga == .barra, inventario.discos == nil {
+            return kilos + 2 * (inventario.discosKg.min() ?? 1.25)
+        }
+        return inventario.pesos(para: ejercicio).first { $0 > kilos + 0.01 } ?? kilos
     }
 
     static func bajar(_ kilos: Double, ejercicio: Ejercicio, inventario: Inventario) -> Double {
-        if ejercicio.carga == .barra {
+        if ejercicio.carga == .barra, inventario.discos == nil {
             return max(kilos - 2 * (inventario.discosKg.min() ?? 1.25), inventario.barraKg)
         }
-        return inventario.mancuernasKg.filter { $0 < kilos }.max() ?? kilos
+        return inventario.pesos(para: ejercicio).last { $0 < kilos - 0.01 } ?? kilos
     }
 
     static func conPeso(_ ejercicio: Ejercicio, repsMin: Int, repsMax: Int, inventario: Inventario,
@@ -76,7 +78,23 @@ public enum Progresion {
             let seguidas = anteriores.prefix { exito($0.hecho) }.count
             if ultima.sensacion == .facil || seguidas >= condicion.ritmo.sesiones {
                 let nuevo = subir(usado, ejercicio: ejercicio, inventario: inventario)
-                if nuevo == usado { return propuesta(usado, "Ya estás en el peso más alto que tienes") }
+                let hechas = ultima.series.map(\.reps).min() ?? repsMax
+                /// Las mismas fuerzas, más repeticiones con el peso de ahora.
+                func masReps(_ tope: Int, _ motivo: String) -> Propuesta {
+                    let desde = min(hechas + 1, tope)
+                    return Propuesta(pesoKg: usado, repsMin: desde, repsMax: max(desde, min(hechas + 2, tope)),
+                                     motivo: motivo)
+                }
+                if nuevo == usado {
+                    return masReps(30, "No tienes más peso: suma repeticiones")
+                }
+                // Cuántas saldrían con el peso siguiente (Epley). Si son muy pocas, el salto es demasiado.
+                let fuerza = usado * (1 + Double(hechas + (ultima.sensacion == .facil ? 2 : 0)) / 30)
+                let saldrian = 30 * (fuerza / nuevo - 1)
+                if saldrian < Double(repsMin) - 2.001, hechas < 25 {
+                    let meta = Int((30 * (nuevo * (1 + Double(repsMin - 2) / 30) / usado - 1)).rounded(.up))
+                    return masReps(meta, "De \(kilos(usado)) a \(kilos(nuevo)) kg es mucho salto: primero llega a \(meta) repeticiones")
+                }
                 return propuesta(nuevo, ultima.sensacion == .facil
                     ? "Subes: la última vez fue fácil"
                     : "Subes: completaste \(repsMax) repeticiones en todas las series")

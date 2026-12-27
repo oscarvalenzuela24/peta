@@ -59,6 +59,22 @@ private struct PrepararView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .tarjeta()
                 }
+                if let descarga = modelo.descarga, !descarga.activa {
+                    Label(descarga.motivo, systemImage: "chart.line.uptrend.xyaxis")
+                        .font(.caption.bold()).foregroundStyle(Tema.menta)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .tarjeta()
+                }
+                if modelo.faltanDiscos {
+                    NavigationLink { EquipoView(lugar: modelo.estado.lugar) } label: {
+                        Label("¿Cuántos discos tienes? Apúntalos y solo te propondré pesos que puedas montar.",
+                              systemImage: "circle.circle")
+                            .font(.subheadline.bold()).multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .tarjeta()
+                    }
+                    .buttonStyle(.plain)
+                }
                 TarjetaCalentamiento(grupo: grupo)
                 ForEach(Array(plan.enumerated()), id: \.element.ejercicioId) { indice, paso in
                     HStack(spacing: 6) {
@@ -279,6 +295,13 @@ private struct EnCursoView: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 26))
     }
 
+    /// El primer ejercicio grande con peso: el que pide series de subida.
+    private var primeroPesado: Int? {
+        curso.plan.firstIndex { paso in
+            Catalogo.ejercicio(paso.ejercicioId).map { $0.carga != .corporal && !$0.patron.esAccesorio } ?? false
+        }
+    }
+
     @ViewBuilder private func actual(_ indice: Int) -> some View {
         let paso = curso.plan[indice]
         let ejercicio = Catalogo.ejercicio(paso.ejercicioId)
@@ -313,8 +336,17 @@ private struct EnCursoView: View {
                 .font(.caption.bold())
                 .buttonStyle(.glass)
             }
+            if numero == 0, indice == primeroPesado, let trabajo = curso.propuesta(indice).pesoKg, let ejercicio {
+                let subida = Calentamiento.aproximacion(
+                    trabajo, pesos: modelo.estado[inventario: curso.lugar].pesos(para: ejercicio))
+                if !subida.isEmpty {
+                    Label("Para calentar, sin apuntar: " + subida.map { "\($0.reps) × \($0.kg.corto) kg" }
+                        .joined(separator: " · "), systemImage: "thermometer.sun.fill")
+                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+            }
             SerieEditor(inicial: curso.propuesta(indice), ejercicio: ejercicio,
-                        pesos: modelo.estado[inventario: curso.lugar].mancuernasKg, color: curso.grupo.color) { serie in
+                        inventario: modelo.estado[inventario: curso.lugar], color: curso.grupo.color) { serie in
                 let esRecord = modelo.marcar(indice, serie: serie)
                 record = esRecord ? "¡Récord en \(ejercicio?.nombre ?? "este ejercicio")!" : nil
                 if esRecord { records += 1 }
@@ -400,16 +432,18 @@ private struct ValoracionView: View {
 
 private struct SerieEditor: View {
     let ejercicio: Ejercicio?
+    let inventario: Inventario
     let pesos: [Double]
     let color: Color
     let hecha: (SerieHecha) -> Void
     @State private var peso: Double
     @State private var reps: Int
 
-    init(inicial: SerieHecha, ejercicio: Ejercicio?, pesos: [Double], color: Color,
+    init(inicial: SerieHecha, ejercicio: Ejercicio?, inventario: Inventario, color: Color,
          hecha: @escaping (SerieHecha) -> Void) {
         self.ejercicio = ejercicio
-        self.pesos = pesos.sorted()
+        self.inventario = inventario
+        pesos = ejercicio.map { inventario.pesos(para: $0) } ?? []
         self.color = color
         self.hecha = hecha
         _peso = State(initialValue: inicial.pesoKg ?? 0)
@@ -430,19 +464,22 @@ private struct SerieEditor: View {
                 contador("\(reps)", ejercicio?.medida.texto ?? "", menos: { reps = max(reps - 1, 1) },
                          mas: { reps = min(reps + 1, 300) })
             }
+            if let ejercicio, let montaje = inventario.montaje(peso, para: ejercicio) {
+                Label(montaje, systemImage: "circle.circle").font(.caption).foregroundStyle(.secondary)
+            }
             BotonGrande(texto: "Serie hecha", simbolo: "checkmark", color: color) {
                 hecha(SerieHecha(pesoKg: conPeso && peso > 0 ? peso : nil, reps: reps))
             }
         }
     }
 
-    /// Con mancuernas salta entre las que hay; con barra, de 2,5 en 2,5.
+    /// Salta entre los pesos que se pueden montar.
     private func siguiente(_ sentido: Double) -> Double {
-        if ejercicio?.carga == .mancuernas, !pesos.isEmpty {
-            let otro = sentido > 0 ? pesos.first { $0 > peso } : pesos.last { $0 < peso }
+        if !pesos.isEmpty {
+            let otro = sentido > 0 ? pesos.first { $0 > peso + 0.01 } : pesos.last { $0 < peso - 0.01 }
             return otro ?? peso
         }
-        return max(peso + sentido * (ejercicio?.carga == .barra ? 2.5 : 1), 0)
+        return max(peso + sentido, 0)
     }
 
     private func contador(_ valor: String, _ unidad: String, menos: @escaping () -> Void,
