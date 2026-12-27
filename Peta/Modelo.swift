@@ -362,7 +362,9 @@ final class Modelo {
         return peso / ((altura / 100) * (altura / 100))
     }
 
-    func guardar(pesada: Pesada) {
+    /// Guarda el pesaje y, con la tendencia, ajusta la rutina.
+    @discardableResult
+    func guardar(pesada: Pesada) -> ResultadoPesaje? {
         cambiar {
             if let i = $0.pesadas.firstIndex(where: { $0.id == pesada.id }) {
                 $0.pesadas[i] = pesada
@@ -370,6 +372,9 @@ final class Modelo {
                 $0.pesadas.append(pesada)
             }
         }
+        let resultado = Ajustador.revisar(estado, hoy: .now, calendario: calendario)
+        if let resultado, resultado.cambio != nil { cambiar { $0.ajuste = resultado.ajuste } }
+        return resultado
     }
 
     func borrar(pesada id: UUID) {
@@ -378,10 +383,19 @@ final class Modelo {
 
     // MARK: Entreno
 
-    func plan(_ grupo: Grupo, minutos: Int) -> [EjercicioPlan] {
-        Generador.generar(grupo: grupo, minutos: minutos,
+    /// `sesiones` evita recalcular el calendario cuando ya se tiene.
+    func plan(_ grupo: Grupo, minutos: Int, dia: Date = .now, sesiones lista: [Sesion]? = nil) -> [EjercicioPlan] {
+        let siguiente = calendario.date(byAdding: .day, value: 1, to: dia) ?? dia
+        let manana = (lista ?? sesiones).first { sesion in
+            sesion.inicio.map { calendario.isDate($0, inSameDayAs: siguiente) } ?? false
+        }?.plan.grupo
+        let esHoy = calendario.isDateInToday(dia)
+        // Siempre a la misma hora, para que «ayer» no dependa de cuándo se mire.
+        let tarde = calendario.date(bySettingHour: 18, minute: 0, second: 0, of: dia) ?? dia
+        return Generador.generar(grupo: grupo, minutos: minutos,
                           inventario: estado[inventario: estado.lugar], historial: estado.entrenos,
-                          condicion: estado.condicion ?? Condicion(), objetivo: objetivo, suave: motivoSuave != nil)
+                          condicion: estado.condicion ?? Condicion(), objetivo: objetivo, suave: esHoy && motivoSuave != nil,
+                          ajuste: estado.ajusteVigente, hoy: tarde, manana: manana)
     }
 
     func preparar(_ grupo: Grupo, minutos: Int) {
@@ -452,10 +466,12 @@ final class Modelo {
     // MARK: Widgets, avisos y Live Activity
 
     var resumen: Resumen {
+        let todas = sesiones
         let proximos = pendientes.prefix(6).compactMap { sesion -> Resumen.Proximo? in
             guard let inicio = sesion.inicio else { return nil }
             return Resumen.Proximo(fecha: inicio, grupo: sesion.plan.grupo, minutos: sesion.duracionMin,
-                                   ejercicios: plan(sesion.plan.grupo, minutos: sesion.duracionMin).map(\.ejercicioId))
+                                   ejercicios: plan(sesion.plan.grupo, minutos: sesion.duracionMin, dia: inicio,
+                                                    sesiones: todas).map(\.ejercicioId))
         }
         let ultima = ultimaPesada
         return Resumen(proximos: proximos, semana: diasSemana, racha: racha,

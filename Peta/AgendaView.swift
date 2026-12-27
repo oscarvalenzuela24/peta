@@ -64,7 +64,7 @@ struct AgendaView: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if let grupo = dia.grupo, !dia.hecho {
-                    FilaMunecos(plan: modelo.plan(grupo, minutos: dia.minutos), color: color, abrir: abrir)
+                    FilaMunecos(plan: modelo.plan(grupo, minutos: dia.minutos, dia: dia.fecha), color: color, abrir: abrir)
                     if indice == 0 {
                         BotonGrande(texto: "Entrenar", color: color) { modelo.preparar(grupo, minutos: dia.minutos) }
                     }
@@ -227,12 +227,13 @@ struct TarjetaDia: View {
 
 /// La revisión: qué va bien y qué cambiar.
 struct TarjetaRevision: View {
+    var titulo = "Tu revisión"
     let consejos: [Consejo]
 
     var body: some View {
         if !consejos.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Tu revisión").font(.headline)
+                Text(titulo).font(.headline)
                 ForEach(consejos) { consejo in
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: consejo.tono == .bien ? "checkmark.circle.fill"

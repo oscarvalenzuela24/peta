@@ -95,7 +95,7 @@ private struct PrincipalView: View {
             case "entrenar", "encurso", "primera": modelo.pestaña = .entrenar
             case "progreso", "fuerza": modelo.pestaña = .progreso
             case "ajustes", "conexiones", "discos": modelo.pestaña = .ajustes
-            case "pesada", "captura": modelo.apuntandoPeso = true
+            case "pesada", "captura", "analisis": modelo.apuntandoPeso = true
             case "turno", "marcas", "objetivo": modelo.ajustando = true
             case "fin":
                 if let entreno = modelo.estado.entrenos.last {

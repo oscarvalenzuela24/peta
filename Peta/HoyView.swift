@@ -87,7 +87,7 @@ private struct TarjetaProximo: View {
                      etiqueta: "EN CURSO", detalle: "\(curso.hechas.reduce(0) { $0 + $1.count }) series hechas",
                      boton: "Seguir entrenando") { modelo.pestaña = .entrenar }
         } else if let sesion, let inicio = sesion.inicio {
-            let plan = modelo.plan(sesion.plan.grupo, minutos: sesion.duracionMin)
+            let plan = modelo.plan(sesion.plan.grupo, minutos: sesion.duracionMin, dia: inicio)
             cabecera(grupo: sesion.plan.grupo, ejercicio: plan.first?.ejercicioId ?? "",
                      etiqueta: cuando(inicio) + (sesion.movida ? " · MOVIDO" : ""),
                      detalle: "\(sesion.duracionMin) min · \(plan.count) ejercicios",

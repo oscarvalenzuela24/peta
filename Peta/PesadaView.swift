@@ -16,6 +16,7 @@ struct PesadaView: View {
     @State private var fotos: [PhotosPickerItem] = []
     @State private var leyendo = false
     @State private var aviso: String?
+    @State private var resultado: ResultadoPesaje?
 
     init(original: Pesada?, anterior: Pesada?) {
         self.original = original
@@ -43,6 +44,14 @@ struct PesadaView: View {
     }
 
     var body: some View {
+        if let resultado {
+            ResultadoPesajeView(resultado: resultado)
+        } else {
+            formulario
+        }
+    }
+
+    private var formulario: some View {
         NavigationStack {
             Form {
                 Section {
@@ -92,6 +101,9 @@ struct PesadaView: View {
             .onChange(of: fotos) { Task { await leer() } }
             #if targetEnvironment(simulator)
             .task {
+                if modelo.demo == "analisis" {
+                    resultado = Ajustador.revisar(modelo.estado, hoy: .now, calendario: modelo.calendario)
+                }
                 guard modelo.demo == "captura", let datos = Demo.captura() else { return }
                 aplicar(await Self.reconocer(datos))
             }
@@ -162,8 +174,72 @@ struct PesadaView: View {
         for indicador in Indicador.allCases {
             pesada[keyPath: indicador.campo] = numero(textos[indicador] ?? "")
         }
-        modelo.guardar(pesada: pesada)
+        let analizado = modelo.guardar(pesada: pesada)
         guardada = true
-        cerrar()
+        // Al corregir uno antiguo no hace falta el resumen.
+        if original == nil, let analizado {
+            withAnimation { resultado = analizado }
+        } else {
+            cerrar()
+        }
+    }
+}
+
+/// Qué dicen los pesajes y qué cambia en la rutina.
+private struct ResultadoPesajeView: View {
+    @Environment(\.dismiss) private var cerrar
+    let resultado: ResultadoPesaje
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    TarjetaRevision(titulo: "Lo que veo", consejos: [resultado.analisis.consejo])
+                    TarjetaTendencias(analisis: resultado.analisis)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Tu rutina").font(.headline)
+                        Label(resultado.cambio ?? resultado.nota ?? "Sigue igual: no hace falta cambiar nada.",
+                              systemImage: resultado.cambio == nil ? "equal.circle.fill" : "slider.horizontal.3")
+                            .font(.subheadline)
+                        if let texto = resultado.ajuste.texto {
+                            Text("Ajuste actual: \(texto)").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .tarjeta()
+                }
+                .padding(.horizontal)
+            }
+            .fondoApp()
+            .navigationTitle("Pesaje guardado")
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                BotonGrande(texto: "Listo", simbolo: "checkmark") { cerrar() }.padding()
+            }
+        }
+    }
+}
+
+/// Peso, grasa y músculo en kilos por semana. No sale sin datos bastantes.
+struct TarjetaTendencias: View {
+    let analisis: Analisis
+
+    var body: some View {
+        if analisis.peso != nil {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Cambio por semana").font(.headline)
+                HStack {
+                    cifra("Peso", analisis.peso, "scalemass.fill", Tema.menta)
+                    cifra("Grasa", analisis.grasa, "drop.fill", Tema.ambar)
+                    cifra("Músculo", analisis.musculo, "bolt.fill", Tema.coral)
+                }
+            }
+            .tarjeta()
+        }
+    }
+
+    private func cifra(_ nombre: String, _ kg: Double?, _ simbolo: String, _ color: Color) -> some View {
+        Cifra(nombre: nombre,
+              valor: kg?.formatted(.number.precision(.fractionLength(0...2)).sign(strategy: .always(includingZero: false))) ?? "–",
+              unidad: "kg", simbolo: simbolo, color: color)
     }
 }

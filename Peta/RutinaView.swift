@@ -114,7 +114,7 @@ struct RutinaView: View {
     @ViewBuilder private func delDia(_ sesiones: [Sesion]) -> some View {
         if let sesion = sesiones.first(where: { $0.inicio.map { modelo.calendario.isDate($0, inSameDayAs: elegido) } ?? false }),
            let inicio = sesion.inicio {
-            let plan = modelo.plan(sesion.plan.grupo, minutos: sesion.duracionMin)
+            let plan = modelo.plan(sesion.plan.grupo, minutos: sesion.duracionMin, dia: inicio)
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     VStack(alignment: .leading) {

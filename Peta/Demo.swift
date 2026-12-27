@@ -56,6 +56,13 @@ enum Demo {
         horario.sesiones = 5
         estado.horario = horario
 
+        if pantalla == "analisis" {
+            horario.sesiones = 3
+            estado.horario = horario
+            for i in estado.pesadas.indices { estado.pesadas[i].pesoKg = 79 + [0, 0.3, -0.2][i % 3] }
+            for i in estado.pesadas.indices { estado.pesadas[i].grasaPct = 21 + [0, 0.2, -0.1][i % 3] }
+        }
+
         if pantalla == "detalle" || pantalla == "marcas" {
             var condicion = Condicion()
             condicion.marcas["press-mancuernas"] = Marca(pesoKg: 25, reps: 8, sensacion: .justo, fecha: ahora)

@@ -19,6 +19,9 @@ public struct Estado: Codable, Sendable, Equatable {
     /// Con qué se conecta Peta en este teléfono.
     public var conexiones = Conexiones()
 
+    /// Lo que los pesajes han cambiado en la rutina.
+    public var ajuste = Ajuste()
+
     public init() {}
 
     /// Las claves que faltan se quedan con su valor por defecto: así se leen los datos de versiones anteriores.
@@ -36,6 +39,7 @@ public struct Estado: Codable, Sendable, Equatable {
         avisos = try c.decodeIfPresent(Bool.self, forKey: .avisos) ?? false
         condicion = try c.decodeIfPresent(Condicion.self, forKey: .condicion)
         conexiones = try c.decodeIfPresent(Conexiones.self, forKey: .conexiones) ?? Conexiones()
+        ajuste = try c.decodeIfPresent(Ajuste.self, forKey: .ajuste) ?? Ajuste()
         turno = try c.decodeIfPresent(Turno.self, forKey: .turno)
         horario = try c.decodeIfPresent(Horario.self, forKey: .horario)
         if horario == nil, let turno { horario = Horario(turno) }

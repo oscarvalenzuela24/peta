@@ -25,6 +25,10 @@ private func descripcion(_ paso: EjercicioPlan) -> String {
     return "\(paso.series) × \(rango) \(medida)\(peso)"
 }
 
+private func textoRefuerzo(_ paso: EjercicioPlan) -> String? {
+    paso.refuerza.flatMap { Musculo(rawValue: $0) }.map { "Refuerzo: \($0.texto.lowercased()), lo más atrasado" }
+}
+
 private struct PrepararView: View {
     @Environment(Modelo.self) private var modelo
     @State private var grupo = Grupo.completo
@@ -65,6 +69,12 @@ private struct PrepararView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .tarjeta()
                 }
+                if let ajuste = modelo.estado.ajusteVigente.texto {
+                    Label("Por tus pesajes: \(ajuste)", systemImage: "scalemass.fill")
+                        .font(.caption.bold()).foregroundStyle(Tema.menta)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .tarjeta()
+                }
                 if modelo.faltanDiscos {
                     NavigationLink { EquipoView(lugar: modelo.estado.lugar) } label: {
                         Label("¿Cuántos discos tienes? Apúntalos y solo te propondré pesos que puedas montar.",
@@ -86,6 +96,10 @@ private struct PrepararView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(Catalogo.ejercicio(paso.ejercicioId)?.nombre ?? paso.ejercicioId).font(.headline)
                                 Text(descripcion(paso)).font(.subheadline).foregroundStyle(.secondary)
+                                if let refuerzo = textoRefuerzo(paso) {
+                                    Label(refuerzo, systemImage: "plus.circle.fill")
+                                        .font(.caption.bold()).foregroundStyle(Tema.menta)
+                                }
                                 if let motivo = paso.motivo {
                                     Text(motivo).font(.caption.bold()).foregroundStyle(grupo.color)
                                 }
@@ -321,6 +335,9 @@ private struct EnCursoView: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.plain)
+            if let refuerzo = textoRefuerzo(paso) {
+                Label(refuerzo, systemImage: "plus.circle.fill").font(.caption.bold()).foregroundStyle(Tema.menta)
+            }
             if let motivo = paso.motivo {
                 Label(motivo, systemImage: "lightbulb.fill").font(.caption.bold()).foregroundStyle(Tema.ambar)
                     .multilineTextAlignment(.center)

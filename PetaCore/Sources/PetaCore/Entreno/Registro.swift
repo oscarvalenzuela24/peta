@@ -27,6 +27,8 @@ public struct EjercicioPlan: Codable, Sendable, Equatable {
     public var descansoSeg: Int
     /// Por qué se propone ese peso o esas repeticiones.
     public var motivo: String? = nil
+    /// El músculo atrasado (`Musculo`) por el que se ha metido, si no es de su grupo.
+    public var refuerza: String? = nil
 }
 
 public struct EjercicioHecho: Codable, Sendable, Equatable {

@@ -20,6 +20,14 @@ struct ProgresoView: View {
                     }
                     .pickerStyle(.segmented)
                     if seccion == .cuerpo {
+                        if let analisis = Ajustador.analizar(modelo.estado, hoy: .now, calendario: modelo.calendario) {
+                            TarjetaTendencias(analisis: analisis)
+                        }
+                        if let ajuste = modelo.estado.ajusteVigente.texto {
+                            Label("Tu rutina lleva \(ajuste) por tus pesajes.", systemImage: "slider.horizontal.3")
+                                .font(.subheadline)
+                                .tarjeta()
+                        }
                         CuerpoView()
                     } else {
                         TarjetaMusculos()

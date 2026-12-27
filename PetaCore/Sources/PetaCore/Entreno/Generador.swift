@@ -18,9 +18,11 @@ public enum Generador {
     }
 
     /// `suave` quita una serie a todo: semana de descarga o mala noche.
+    /// `manana` es el grupo del día siguiente, para no cargarlo hoy.
     public static func generar(grupo: Grupo, minutos: Int, inventario: Inventario, historial: [Entreno],
                                condicion: Condicion = Condicion(), objetivo: Objetivo = .mantener,
-                               suave: Bool = false) -> [EjercicioPlan] {
+                               suave: Bool = false, ajuste: Ajuste = Ajuste(), hoy: Date = .now,
+                               manana: Grupo? = nil) -> [EjercicioPlan] {
         // Alterna entre las dos primeras opciones de cada hueco según las veces que se ha hecho el grupo.
         let vuelta = historial.filter { $0.grupo == grupo }.count
         let series = minutos < 25 ? 2 : 3
@@ -42,15 +44,32 @@ public enum Generador {
         case .ganarMusculo: minutos >= 45 ? 10 : 0
         }
         let cardio = cardios.first
+        // Lo que añaden los pesajes alarga la sesión: no le quita sitio a la fuerza.
+        let presupuesto = Double(minutos - (minutos >= 30 ? 5 : 3) - (cardio == nil ? 0 : minutosCardio)
+                                 + 3 * ajuste.series)
+        if minutos >= 30 { minutosCardio = max(minutosCardio + ajuste.cardio, 0) }
+        if minutosCardio < 5 { minutosCardio = 0 }
         if cardio?.id == "jumping-jacks" { minutosCardio = min(minutosCardio, 6) }
         if cardio == nil { minutosCardio = 0 }
-        let presupuesto = Double(minutos - (minutos >= 30 ? 5 : 3) - minutosCardio)
+
+        // Tras los huecos principales, lo que va atrasado en la semana. En una sesión suave, no.
+        let refuerzos = suave ? [] : Refuerzo.elegir(grupo: grupo, minutos: minutos, historial: historial, hoy: hoy,
+                                                     manana: manana, objetivo: objetivo)
+        let fijos = Refuerzo.fijos(grupo, minutos: minutos)
+        var resto = Array(patrones(grupo).dropFirst(fijos.count))
+        for refuerzo in refuerzos {
+            if let repetido = resto.firstIndex(of: refuerzo.patron) { resto.remove(at: repetido) }
+        }
+        var huecos: [(patron: Patron, refuerza: Musculo?)] = []
+        for patron in fijos { huecos.append((patron, nil)) }
+        for refuerzo in refuerzos { huecos.append((refuerzo.patron, refuerzo.musculo)) }
+        for patron in resto { huecos.append((patron, nil)) }
 
         var elegidos: [Ejercicio] = []
         var pasos: [EjercicioPlan] = []
         var usado = 0.0
 
-        for patron in patrones(grupo) {
+        for (patron, refuerza) in huecos {
             let posibles = Catalogo.todos.filter { candidato in
                 candidato.patron == patron && candidato.disponible(en: inventario)
                     && !condicion.excluidos.contains(candidato.id)
@@ -73,13 +92,25 @@ public enum Generador {
                 elegido = otro
             }
             // Para ganar músculo, una serie más en los dos primeros ejercicios.
-            let extra = objetivo == .ganarMusculo && pasos.count < 2 && minutos >= 45 ? 1 : 0
+            var extra = objetivo == .ganarMusculo && grupo != .completo && pasos.count < 2 && minutos >= 45 ? 1 : 0
+            // La serie de los pesajes va al primer refuerzo o, si no hay, al primer ejercicio.
+            if refuerzos.isEmpty ? pasos.isEmpty : refuerza == refuerzos[0].musculo { extra += ajuste.series }
             var paso = plan(elegido, series: series + extra, minutos: minutos, inventario: inventario,
                             historial: historial, condicion: condicion, objetivo: objetivo)
+            if let refuerza {
+                // Dos series con poco descanso bastan para no perder el músculo y caben en la sesión.
+                paso.refuerza = refuerza.rawValue
+                // Las cinco series cortas para subir el máximo se respetan.
+                if paso.series < 5 {
+                    paso.series = 2 + (extra > 0 ? ajuste.series : 0)
+                    paso.descansoSeg = min(paso.descansoSeg, elegido.carga == .barra ? 90 : 60)
+                }
+            }
             if suave { paso.series = max(2, paso.series - 1) }
             // Cada serie son unos 35 s más el descanso.
             let dura = Double(paso.series * (35 + paso.descansoSeg)) / 60 + 0.5
-            if pasos.count >= 3 && usado + dura > presupuesto + 2 { continue }
+            let margen = refuerza == nil ? 2.0 : grupo == .completo ? 6 : 4
+            if pasos.count >= 3 && usado + dura > presupuesto + margen { continue }
             usado += dura
             elegidos.append(elegido)
             pasos.append(paso)
