@@ -93,10 +93,15 @@ public enum Catalogo {
         let familias: [[Patron]] = [[.sentadilla, .zancada, .bisagra], [.empujeHorizontal, .empujeVertical],
                                     [.tironVertical, .tironHorizontal], [.core], [.cardio]]
         let familia = familias.first { $0.contains(original.patron) } ?? [original.patron]
+        // Primero el mismo movimiento; los accesorios, que no lo reemplazan del todo, al final.
+        let accesorios: Set<String> = ["face-pull-trx", "curl", "y-tumbado"]
+        func orden(_ e: Ejercicio) -> Int {
+            accesorios.contains(e.id) ? 2 : e.patron == original.patron ? 0 : 1
+        }
         return todos.filter {
             $0.id != ejercicioId && familia.contains($0.patron) && $0.disponible(en: inventario)
                 && !condicion.excluidos.contains($0.id)
         }
-        .sorted { ($0.patron == original.patron ? 0 : 1) < ($1.patron == original.patron ? 0 : 1) }
+        .sorted { orden($0) < orden($1) }
     }
 }

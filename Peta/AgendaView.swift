@@ -151,15 +151,19 @@ struct TarjetaDia: View {
     /// Un toque para decir que se trabaja, y otro para deshacerlo.
     private func boton(_ cuando: String, _ dia: DiaPlan) -> some View {
         let trabaja = dia.tipo == .trabajo
-        return Button(trabaja ? "\(cuando) no trabajo" : "\(cuando) trabajo",
-                      systemImage: trabaja ? "arrow.uturn.backward" : "briefcase.fill") {
+        return Button {
             let marcado = modelo.estado.horario?.marcados[Horario.clave(dia.fecha, modelo.calendario)]
             let nuevo: TipoDia? = trabaja ? (marcado == .trabajo ? nil : .libre) : .trabajo
             withAnimation(.spring(duration: 0.4)) { modelo.marcar(dia: dia.fecha, como: nuevo) }
+        } label: {
+            Label(trabaja ? "\(cuando) no trabajo" : "\(cuando) trabajo",
+                  systemImage: trabaja ? "arrow.uturn.backward" : "briefcase.fill")
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
         }
         .font(.subheadline.bold())
         .buttonStyle(.glass)
-        .frame(maxWidth: .infinity)
     }
 }
 
