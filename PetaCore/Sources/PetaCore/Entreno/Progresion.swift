@@ -52,8 +52,12 @@ public enum Progresion {
 
     static func conPeso(_ ejercicio: Ejercicio, repsMin: Int, repsMax: Int, inventario: Inventario,
                         historial: [Entreno], condicion: Condicion) -> Propuesta {
+        /// Con discos contados, ni siquiera se repite un peso que no se pueda montar.
+        func montable(_ peso: Double) -> Double {
+            inventario.discos == nil ? peso : redondear(peso, ejercicio: ejercicio, inventario: inventario)
+        }
         func propuesta(_ peso: Double?, _ motivo: String?) -> Propuesta {
-            Propuesta(pesoKg: peso, repsMin: repsMin, repsMax: repsMax, motivo: motivo)
+            Propuesta(pesoKg: peso.map(montable), repsMin: repsMin, repsMax: repsMax, motivo: motivo)
         }
         let anteriores = sesiones(ejercicio.id, en: historial)
         let marca = condicion.marcas[ejercicio.id]
@@ -82,7 +86,7 @@ public enum Progresion {
                 /// Las mismas fuerzas, más repeticiones con el peso de ahora.
                 func masReps(_ tope: Int, _ motivo: String) -> Propuesta {
                     let desde = min(hechas + 1, tope)
-                    return Propuesta(pesoKg: usado, repsMin: desde, repsMax: max(desde, min(hechas + 2, tope)),
+                    return Propuesta(pesoKg: montable(usado), repsMin: desde, repsMax: max(desde, min(hechas + 2, tope)),
                                      motivo: motivo)
                 }
                 if nuevo == usado {

@@ -190,6 +190,16 @@ private let misDiscos = Inventario(barraKg: 10, discos: Discos(
     #expect(pierna.contains { $0.ejercicioId == "peso-muerto" || $0.ejercicioId == "hip-thrust" })
 }
 
+@Test func noSeRepiteUnPesoQueNoSePuedeMontar() {
+    let goblet = Catalogo.ejercicio("goblet")!
+    let anterior = Entreno(fecha: dia(20), grupo: .pierna, lugar: .casa, ejercicios: [
+        EjercicioHecho(ejercicioId: "goblet", series: [SerieHecha(pesoKg: 22.5, reps: 9), SerieHecha(pesoKg: 22.5, reps: 9)]),
+    ])
+    let propuesta = Progresion.conPeso(goblet, repsMin: 8, repsMax: 12, inventario: misDiscos,
+                                       historial: [anterior], condicion: Condicion())
+    #expect(propuesta.pesoKg == 22)
+}
+
 @Test func lasSeriesDeAproximacionSubenHastaElPesoDeTrabajo() {
     let series = Calentamiento.aproximacion(9.5, pesos: [2, 4.5, 7, 9.5])
     #expect(series.map(\.kg) == [2, 4.5, 7])
