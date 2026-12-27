@@ -2,6 +2,15 @@ import Foundation
 
 public enum Patron: String, Sendable {
     case sentadilla, zancada, bisagra, empujeHorizontal, empujeVertical, tironHorizontal, tironVertical, core, cardio
+    case biceps, triceps, hombroLateral, posterior, gemelos
+
+    /// Ejercicios que aíslan un músculo pequeño.
+    var esAccesorio: Bool {
+        switch self {
+        case .biceps, .triceps, .hombroLateral, .posterior, .gemelos: true
+        default: false
+        }
+    }
 }
 
 public enum Carga: Sendable {
@@ -72,14 +81,25 @@ public enum Catalogo {
         Ejercicio("superman", "Superman", .tironHorizontal),
         Ejercicio("dominadas", "Dominadas", .tironVertical, [.torre]),
         Ejercicio("dominadas-negativas", "Dominadas negativas", .tironVertical, [.torre]),
-        Ejercicio("face-pull-trx", "Face pull con TRX", .tironVertical, [.trx]),
-        Ejercicio("curl", "Curl con mancuernas", .tironVertical, [.mancuernas], .mancuernas),
-        Ejercicio("y-tumbado", "Elevaciones en Y tumbado", .tironVertical),
+        Ejercicio("curl", "Curl de bíceps con mancuernas", .biceps, [.mancuernas], .mancuernas),
+        Ejercicio("curl-martillo", "Curl martillo", .biceps, [.mancuernas], .mancuernas),
+        Ejercicio("curl-barra", "Curl de bíceps con barra", .biceps, [.barra], .barra),
+        Ejercicio("curl-trx", "Curl de bíceps con TRX", .biceps, [.trx]),
+        Ejercicio("triceps-frances", "Extensión de tríceps sobre la cabeza", .triceps, [.mancuernas], .mancuernas),
+        Ejercicio("patada-triceps", "Patada de tríceps", .triceps, [.mancuernas], .mancuernas),
+        Ejercicio("fondos-banco", "Fondos en banco", .triceps, [.bancoInclinable]),
+        Ejercicio("flexiones-diamante", "Flexiones diamante", .triceps),
+        Ejercicio("elevacion-lateral", "Elevaciones laterales", .hombroLateral, [.mancuernas], .mancuernas),
+        Ejercicio("face-pull-trx", "Face pull con TRX", .posterior, [.trx]),
+        Ejercicio("y-tumbado", "Elevaciones en Y tumbado", .posterior),
+        Ejercicio("gemelos-mancuernas", "Elevación de talones con mancuernas", .gemelos, [.mancuernas], .mancuernas),
+        Ejercicio("gemelos", "Elevación de talones", .gemelos),
         Ejercicio("rodillas", "Elevación de rodillas en torre", .core, [.torre]),
         Ejercicio("crunch", "Crunch en banco curvo", .core, [.bancoAbdominal]),
         Ejercicio("plancha", "Plancha", .core, [], .corporal, .segundos),
         Ejercicio("eliptica", "Elíptica", .cardio, [.eliptica], .corporal, .minutos),
         Ejercicio("caminadora", "Caminadora", .cardio, [.caminadora], .corporal, .minutos),
+        Ejercicio("caminata", "Caminata a paso ligero", .cardio, [], .corporal, .minutos),
         Ejercicio("jumping-jacks", "Jumping jacks", .cardio, [], .corporal, .minutos),
     ]
 
@@ -91,17 +111,14 @@ public enum Catalogo {
     public static func alternativas(a ejercicioId: String, inventario: Inventario, condicion: Condicion) -> [Ejercicio] {
         guard let original = ejercicio(ejercicioId) else { return [] }
         let familias: [[Patron]] = [[.sentadilla, .zancada, .bisagra], [.empujeHorizontal, .empujeVertical],
-                                    [.tironVertical, .tironHorizontal], [.core], [.cardio]]
+                                    [.tironVertical, .tironHorizontal], [.biceps], [.triceps],
+                                    [.hombroLateral, .posterior], [.gemelos], [.core], [.cardio]]
         let familia = familias.first { $0.contains(original.patron) } ?? [original.patron]
-        // Primero el mismo movimiento; los accesorios, que no lo reemplazan del todo, al final.
-        let accesorios: Set<String> = ["face-pull-trx", "curl", "y-tumbado"]
-        func orden(_ e: Ejercicio) -> Int {
-            accesorios.contains(e.id) ? 2 : e.patron == original.patron ? 0 : 1
-        }
+        // Primero el mismo movimiento.
         return todos.filter {
             $0.id != ejercicioId && familia.contains($0.patron) && $0.disponible(en: inventario)
                 && !condicion.excluidos.contains($0.id)
         }
-        .sorted { orden($0) < orden($1) }
+        .sorted { ($0.patron == original.patron ? 0 : 1) < ($1.patron == original.patron ? 0 : 1) }
     }
 }

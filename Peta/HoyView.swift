@@ -27,6 +27,9 @@ struct HoyView: View {
                     }
                     TarjetaProximo(sesion: siguiente).aparecer(0)
                     TarjetaDia().aparecer(1)
+                    if let salud = modelo.salud {
+                        TarjetaSalud(datos: salud).aparecer(1)
+                    }
                     TarjetaRevision(consejos: modelo.consejos.filter { $0.tono == .ojo }).aparecer(1)
                     TarjetaSemana().aparecer(1)
                     TarjetaCuerpo().aparecer(2)

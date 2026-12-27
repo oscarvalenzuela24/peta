@@ -27,7 +27,7 @@ public enum Revision {
         return kilos / semanas / media(antes.map(\.pesoKg)) * 100
     }
 
-    public static func consejos(_ estado: Estado, hoy: Date, calendario: Calendar) -> [Consejo] {
+    public static func consejos(_ estado: Estado, hoy: Date, calendario: Calendar, sueño: Double? = nil) -> [Consejo] {
         guard let perfil = estado.perfil else { return [] }
         let dia: TimeInterval = 86_400
         let menor = perfil.edad(en: hoy, calendario: calendario) < 18
@@ -80,6 +80,10 @@ public enum Revision {
                 decir("Llevas \(semana.count) de \(objetivo)",
                       "Si no te caben, baja las sesiones por semana: es mejor cumplir pocas que fallar muchas.", .info)
             }
+        }
+        if let horas = sueño, horas < 6 {
+            decir("Dormiste poco",
+                  "\(horas.formatted(.number.precision(.fractionLength(0...1)))) horas: hoy quito una serie a cada ejercicio. Acuéstate antes.", .ojo)
         }
         let pesados = semana.flatMap(\.ejercicios).filter { $0.sensacion == .duro || $0.sensacion == .fallo }.count
         if pesados >= 4 {

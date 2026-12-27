@@ -63,6 +63,23 @@ extension TipoDia {
     }
 }
 
+extension Musculo {
+    var texto: String {
+        switch self {
+        case .pecho: "Pecho"
+        case .espalda: "Espalda"
+        case .hombro: "Hombro"
+        case .biceps: "Bíceps"
+        case .triceps: "Tríceps"
+        case .cuadriceps: "Cuádriceps"
+        case .isquios: "Femoral"
+        case .gluteos: "Glúteo"
+        case .gemelos: "Gemelos"
+        case .core: "Abdomen"
+        }
+    }
+}
+
 extension Lugar {
     var texto: String { rawValue.capitalized }
 }

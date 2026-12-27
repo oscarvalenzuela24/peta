@@ -29,6 +29,9 @@ struct AjustesView: View {
                 }
                 Section("Tu plan") {
                     Button("Horario, objetivo y test", systemImage: "wand.and.sparkles") { modelo.ajustando = true }
+                    NavigationLink { ConexionesView() } label: {
+                        Label("Calendario, alarmas y reloj", systemImage: "applewatch.radiowaves.left.and.right")
+                    }
                 }
                 Section("Equipo") {
                     ForEach(Lugar.allCases, id: \.self) { lugar in

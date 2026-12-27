@@ -1,27 +1,56 @@
 import Foundation
 
 public enum Generador {
+    /// Los huecos de cada sesión, de más a menos importante: con menos tiempo se caen los últimos.
     static func patrones(_ grupo: Grupo) -> [Patron] {
         switch grupo {
-        case .completo: [.sentadilla, .empujeHorizontal, .tironHorizontal, .bisagra, .empujeVertical, .tironVertical, .core]
-        case .torso: [.empujeHorizontal, .tironHorizontal, .empujeVertical, .tironVertical, .core, .empujeHorizontal, .tironHorizontal]
-        case .pierna: [.sentadilla, .bisagra, .zancada, .core, .sentadilla, .bisagra]
-        case .empuje: [.empujeHorizontal, .empujeVertical, .empujeHorizontal, .core, .empujeVertical]
-        case .tiron: [.tironHorizontal, .tironVertical, .tironHorizontal, .core, .tironVertical]
+        case .completo: [.sentadilla, .empujeHorizontal, .tironHorizontal, .bisagra, .biceps, .triceps,
+                         .empujeVertical, .core, .tironVertical, .zancada, .hombroLateral, .gemelos]
+        case .torso: [.empujeHorizontal, .tironHorizontal, .empujeVertical, .biceps, .triceps, .tironVertical,
+                      .hombroLateral, .core, .empujeHorizontal, .posterior, .tironHorizontal]
+        case .pierna: [.sentadilla, .bisagra, .zancada, .gemelos, .core, .sentadilla, .bisagra, .core]
+        case .empuje: [.empujeHorizontal, .empujeVertical, .triceps, .empujeHorizontal, .hombroLateral, .core,
+                       .triceps, .empujeVertical]
+        case .tiron: [.tironVertical, .tironHorizontal, .biceps, .tironHorizontal, .posterior, .core, .biceps,
+                      .tironVertical]
         case .cardio: [.cardio]
         }
     }
 
+    /// `suave` quita una serie a todo: semana de descarga o mala noche.
     public static func generar(grupo: Grupo, minutos: Int, inventario: Inventario, historial: [Entreno],
-                               condicion: Condicion = Condicion(), objetivo: Objetivo = .mantener) -> [EjercicioPlan] {
-        // Alterna entre las dos primeras opciones de cada patrón según las veces que se ha hecho el grupo.
+                               condicion: Condicion = Condicion(), objetivo: Objetivo = .mantener,
+                               suave: Bool = false) -> [EjercicioPlan] {
+        // Alterna entre las dos primeras opciones de cada hueco según las veces que se ha hecho el grupo.
         let vuelta = historial.filter { $0.grupo == grupo }.count
-        let cuantos = max(2, minutos / 8)
         let series = minutos < 25 ? 2 : 3
-        var elegidos: [Ejercicio] = []
-
         let flojos = condicion.flojos
-        for patron in patrones(grupo).prefix(cuantos) {
+
+        let cardios = Catalogo.todos.filter {
+            $0.patron == .cardio && $0.disponible(en: inventario) && !condicion.excluidos.contains($0.id)
+        }
+        if grupo == .cardio {
+            return cardios.first.map {
+                [plan($0, series: 1, minutos: minutos, inventario: inventario, historial: historial,
+                      condicion: condicion, objetivo: objetivo)]
+            } ?? []
+        }
+        // El cardio también cuenta aunque se quiera ganar músculo: el corazón lo necesita.
+        var minutosCardio = switch objetivo {
+        case .perderGrasa: minutos >= 30 ? min(20, minutos / 4) : 0
+        case .mantener: minutos >= 40 ? 10 : 0
+        case .ganarMusculo: minutos >= 45 ? 10 : 0
+        }
+        let cardio = cardios.first
+        if cardio?.id == "jumping-jacks" { minutosCardio = min(minutosCardio, 6) }
+        if cardio == nil { minutosCardio = 0 }
+        let presupuesto = Double(minutos - (minutos >= 30 ? 5 : 3) - minutosCardio)
+
+        var elegidos: [Ejercicio] = []
+        var pasos: [EjercicioPlan] = []
+        var usado = 0.0
+
+        for patron in patrones(grupo) {
             let posibles = Catalogo.todos.filter { candidato in
                 candidato.patron == patron && candidato.disponible(en: inventario)
                     && !condicion.excluidos.contains(candidato.id)
@@ -38,23 +67,28 @@ public enum Generador {
                otro.disponible(en: inventario), !elegidos.contains(where: { $0.id == otro.id }) {
                 elegido = otro
             }
-            elegidos.append(elegido)
-        }
-
-        var pasos = elegidos.enumerated().map { indice, ejercicio in
             // Para ganar músculo, una serie más en los dos primeros ejercicios.
-            let extra = objetivo == .ganarMusculo && indice < 2 && minutos >= 45 ? 1 : 0
-            return plan(ejercicio, series: series + extra, minutos: minutos, inventario: inventario,
-                        historial: historial, condicion: condicion, objetivo: objetivo)
+            let extra = objetivo == .ganarMusculo && pasos.count < 2 && minutos >= 45 ? 1 : 0
+            var paso = plan(elegido, series: series + extra, minutos: minutos, inventario: inventario,
+                            historial: historial, condicion: condicion, objetivo: objetivo)
+            if suave { paso.series = max(2, paso.series - 1) }
+            // Cada serie son unos 35 s más el descanso.
+            let dura = Double(paso.series * (35 + paso.descansoSeg)) / 60 + 0.5
+            if pasos.count >= 3 && usado + dura > presupuesto + 2 { continue }
+            usado += dura
+            elegidos.append(elegido)
+            pasos.append(paso)
         }
 
-        // Para perder grasa, se cambia el último accesorio por un rato de cardio.
-        if objetivo == .perderGrasa, grupo != .cardio, minutos >= 30,
-           let cardio = Catalogo.todos.first(where: {
-               $0.patron == .cardio && $0.disponible(en: inventario) && !condicion.excluidos.contains($0.id)
-           }) {
-            if pasos.count > 3 { pasos.removeLast() }
-            pasos.append(plan(cardio, series: 1, minutos: min(15, minutos / 4), inventario: inventario,
+        // Primero los grandes, luego los pequeños y el core.
+        func orden(_ paso: EjercicioPlan) -> Int {
+            guard let patron = Catalogo.ejercicio(paso.ejercicioId)?.patron else { return 0 }
+            return patron == .core ? 2 : patron.esAccesorio ? 1 : 0
+        }
+        pasos = [0, 1, 2].flatMap { n in pasos.filter { orden($0) == n } }
+
+        if minutosCardio > 0, let cardio {
+            pasos.append(plan(cardio, series: 1, minutos: minutosCardio, inventario: inventario,
                               historial: historial, condicion: condicion, objetivo: objetivo))
         }
         return pasos
@@ -84,6 +118,7 @@ public enum Generador {
         var series = series
         var descanso = ejercicio.medida == .segundos ? 60 : ejercicio.carga == .barra ? 120 : 90
         if adelgazar { descanso = ejercicio.carga == .barra ? 90 : 60 }
+        if ejercicio.patron.esAccesorio { descanso = adelgazar ? 45 : 60 }
 
         // Con pocas repeticiones, muchas series cortas suben el máximo antes que pocas al límite.
         if let maximo = condicion.maximo(ejercicio.id), (1...7).contains(maximo),

@@ -76,6 +76,18 @@ enum Demo {
 }
 
 extension Demo {
+    static let salud = DatosSalud(sueño: 7.4, pasos: 6_230, reposo: 61)
+
+    static func ocupado() -> [Ocupado] {
+        let calendario = Calendar.current
+        func evento(_ titulo: String, _ dias: Int, _ desde: Int, _ hasta: Int) -> Ocupado {
+            let dia = calendario.date(byAdding: .day, value: dias, to: calendario.startOfDay(for: .now))!
+            return Ocupado(titulo: titulo, inicio: dia.addingTimeInterval(Double(desde) * 3_600),
+                           fin: dia.addingTimeInterval(Double(hasta) * 3_600))
+        }
+        return [evento("Dentista", 1, 17, 18), evento("Turno en la tienda", 3, 9, 17)]
+    }
+
     /// Una pantalla «Peso» inventada, con la disposición de Huawei Salud, para probar la lectura.
     @MainActor static func captura() -> Data? {
         let textos: [(String, Double, Double, Double)] = [

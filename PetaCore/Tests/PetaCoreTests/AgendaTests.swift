@@ -123,3 +123,49 @@ private func horario() -> Horario {
     let m = MetricasCuerpo(perfil: estado.perfil!, pesada: estado.pesadas[0], calendario: calendario)
     #expect(m.caloriasObjetivo == m.gastoDiario)
 }
+
+private func alas(_ d: Int, _ hora: Int, _ minuto: Int = 0) -> Date {
+    calendario.date(from: DateComponents(year: 2026, month: 12, day: d, hour: hora, minute: minuto))!
+}
+
+@Test func siLaHoraYaPasoSeBuscaOtraOQuedaParaMañana() {
+    // Sábado 26 a las 19:16: la sesión de las 9 pasa a las 19:45.
+    let tarde = Planificador.plan(horario(), entrenos: [], bloqueos: [], edad: 25, hoy: alas(26, 19, 16), dias: 3,
+                                  calendario: calendario)
+    #expect(tarde[0].hora == 19 * 60 + 45)
+    #expect(tarde[0].movida)
+    // A las 23 ya no queda hueco y lo de hoy pasa a mañana.
+    let noche = Planificador.plan(horario(), entrenos: [], bloqueos: [], edad: 25, hoy: alas(26, 23), dias: 3,
+                                  calendario: calendario)
+    #expect(noche[0].grupo == nil)
+    #expect(noche[1].grupo == .empuje)
+}
+
+@Test func elCalendarioOcupaHorasYDiceQueDiaEs() {
+    let cita = Ocupado(titulo: "Dentista", inicio: alas(21, 16, 30), fin: alas(21, 18))
+    let turno = Ocupado(titulo: "Turno tienda", inicio: alas(22, 9), fin: alas(22, 17))
+    let tarea = Ocupado(titulo: "Trabajo de historia", inicio: alas(23, 16), fin: alas(23, 17))
+    let plan = Planificador.plan(horario(), entrenos: [], bloqueos: [], edad: 25, ocupado: [cita, turno, tarea],
+                                 hoy: alas(21, 7), dias: 4, calendario: calendario)
+    #expect(plan[0].hora == 18 * 60 + 15)
+    #expect(plan[1].tipo == .trabajo)
+    #expect(plan[1].grupo == nil)
+    #expect(plan[2].tipo == .escuela)
+}
+
+@Test func unaHoraSeHaceDeTodoIncluidosBrazosYCardio() {
+    for objetivo in Objetivo.allCases {
+        let patrones = Generador.generar(grupo: .torso, minutos: 60, inventario: Inventario(), historial: [],
+                                         objetivo: objetivo)
+            .compactMap { Catalogo.ejercicio($0.ejercicioId)?.patron }
+        #expect(patrones.contains(.biceps), "\(objetivo)")
+        #expect(patrones.contains(.triceps), "\(objetivo)")
+        #expect(patrones.last == .cardio, "\(objetivo)")
+    }
+}
+
+@Test func laSextaSemanaSeguidaEsSuave() {
+    let entrenos = (1...5).map { hecho(21 - $0 * 7, .torso) }
+    #expect(Ciclo.semana(entrenos, hoy: dia(22), calendario: calendario) == 6)
+    #expect(Ciclo.semana([], hoy: dia(22), calendario: calendario) == 1)
+}

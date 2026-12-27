@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           app=build/Build/Products/Release-iphoneos/Peta.app
-          codesign --force --sign - --entitlements Peta.entitlements "$app/PlugIns/PetaWidgets.appex"
+          codesign --force --sign - --entitlements PetaWidgets.entitlements "$app/PlugIns/PetaWidgets.appex"
           codesign --force --sign - --entitlements Peta.entitlements "$app"
           codesign --verify --deep --strict "$app"
 
@@ -85,7 +85,7 @@ jobs:
             fi
           }
           xcrun simctl ui "$device" appearance dark
-          for p in captura objetivo turno marcas cambiar pesada encurso fin fuerza widgets directo detalle inicio hoy rutina plantilla ejercicios entrenar progreso ajustes; do
+          for p in captura objetivo turno marcas cambiar conexiones pesada encurso fin fuerza widgets directo detalle inicio hoy rutina plantilla ejercicios entrenar progreso ajustes; do
             shoot "$p" dark
           done
           xcrun simctl ui "$device" appearance light

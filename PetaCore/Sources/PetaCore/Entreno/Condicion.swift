@@ -63,6 +63,7 @@ public struct Condicion: Codable, Sendable, Equatable {
         if let dominadas, dominadas < 3 { lista.insert("dominadas") }
         // Las versiones fáciles solo cuando hacen falta.
         if (flexiones ?? 100) >= 10 { lista.insert("flexiones-inclinadas") }
+        if (flexiones ?? 100) < 10 { lista.insert("flexiones-diamante") }
         if (dominadas ?? 100) >= 8 { lista.insert("dominadas-negativas") }
         return lista
     }
@@ -77,6 +78,7 @@ public struct Condicion: Codable, Sendable, Equatable {
         case "dominadas": dominadas
         case "flexiones-inclinadas": flexiones.map { Int(Double($0) * 1.5) + 2 }
         case "dominadas-negativas": 6
+        case "flexiones-diamante": flexiones.map { max($0 / 2, 1) }
         case "plancha": plancha
         default: nil
         }

@@ -1,8 +1,10 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct PetaApp: App {
     @State private var modelo: Modelo
+    private static let presentador = PresentadorAvisos()
 
     init() {
         var demo: String?
@@ -13,6 +15,7 @@ struct PetaApp: App {
         _modelo = State(initialValue: modelo)
         // Los botones de la Live Activity pueden arrancar la app en segundo plano.
         BotonesDirecto.manejador = { await modelo.accionDirecto($0) }
+        UNUserNotificationCenter.current().delegate = Self.presentador
     }
 
     var body: some Scene {
@@ -77,16 +80,20 @@ private struct PrincipalView: View {
         }
         #if targetEnvironment(simulator)
         .sheet(isPresented: .constant(modelo.demo == "cambiar")) { CambiarView(ejercicioId: "dominadas") }
+        .sheet(isPresented: .constant(modelo.demo == "conexiones")) { NavigationStack { ConexionesView() } }
         #endif
         .onChange(of: fase, initial: true) { _, nueva in
-            if nueva == .active { modelo.publicar() }
+            if nueva == .active {
+                modelo.publicar()
+                Task { await modelo.refrescar() }
+            }
         }
         .onAppear {
             switch modelo.demo {
             case "rutina", "plantilla", "ejercicios", "detalle": modelo.pestaña = .rutina
             case "entrenar", "encurso": modelo.pestaña = .entrenar
             case "progreso", "fuerza": modelo.pestaña = .progreso
-            case "ajustes": modelo.pestaña = .ajustes
+            case "ajustes", "conexiones": modelo.pestaña = .ajustes
             case "pesada", "captura": modelo.apuntandoPeso = true
             case "turno", "marcas", "objetivo": modelo.ajustando = true
             case "fin":

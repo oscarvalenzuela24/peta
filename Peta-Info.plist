@@ -16,6 +16,12 @@
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Peta usa Bluetooth para leer tu báscula.</string>
+	<string>Peta usa Bluetooth para leer tu pulso del reloj y tu báscula.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Peta mira tus huecos para elegir la hora del entreno y lo apunta en tu calendario.</string>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Peta pone alarmas para levantarte y para entrenar.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Peta lee tu sueño, pasos y pulso en reposo para ajustar el entreno.</string>
 </dict>
 </plist>

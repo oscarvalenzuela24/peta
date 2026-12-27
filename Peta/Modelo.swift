@@ -38,6 +38,11 @@ final class Modelo {
     private let almacen = Almacen(url: URL.applicationSupportDirectory.appending(path: "estado.json"))
     private var puedeGuardar = true
     private var records: [String] = []
+    /// Los eventos del calendario de las próximas dos semanas.
+    private(set) var ocupado: [Ocupado] = []
+    private(set) var salud: DatosSalud?
+    let pulsometro = Pulsometro()
+    @ObservationIgnored private var tareaAlarmas: Task<Void, Never>?
 
     init(demo: String? = nil) {
         self.demo = demo
@@ -45,6 +50,13 @@ final class Modelo {
         if let demo {
             estado = Demo.estado(para: demo)
             puedeGuardar = false
+            ocupado = Demo.ocupado()
+            salud = Demo.salud
+            if demo == "encurso" { pulsometro.simular(138) }
+            if demo == "entrenar" {
+                grupoElegido = .torso
+                minutosElegidos = 60
+            }
             return
         }
         #endif
@@ -81,7 +93,7 @@ final class Modelo {
     var planDias: [DiaPlan] {
         guard let horario = estado.horario else { return [] }
         return Planificador.plan(horario, entrenos: estado.entrenos, bloqueos: estado.bloqueos, edad: edad,
-                                 hoy: .now, calendario: calendario)
+                                 ocupado: ocupado, hoy: .now, calendario: calendario)
     }
 
     var sesiones: [Sesion] {
@@ -90,8 +102,135 @@ final class Modelo {
     }
 
     var consejos: [Consejo] {
-        Revision.consejos(estado, hoy: .now, calendario: calendario)
+        Revision.consejos(estado, hoy: .now, calendario: calendario, sueño: salud?.sueño)
     }
+
+    /// Semana del ciclo de carga, de 1 a `Ciclo.largo`.
+    var semanaCiclo: Int {
+        Ciclo.semana(estado.entrenos, hoy: .now, calendario: calendario)
+    }
+
+    /// Por qué hoy va una serie menos; `nil` si va normal.
+    var motivoSuave: String? {
+        if semanaCiclo == Ciclo.largo { return "Semana de descarga: una serie menos para recuperar y seguir subiendo." }
+        if let sueño = salud?.sueño, sueño < 6 { return "Has dormido poco: hoy una serie menos." }
+        return nil
+    }
+
+    // MARK: Conexiones
+
+    func conectar(_ campo: WritableKeyPath<Conexiones, Bool>, _ activo: Bool) {
+        cambiar { $0.conexiones[keyPath: campo] = activo }
+        Task { await refrescar() }
+    }
+
+    func conectarSalud(_ activar: Bool) async {
+        if activar {
+            do {
+                try await Salud.pedirPermiso()
+            } catch {
+                self.error = "Esta instalación de Peta no tiene permiso para Apple Salud. Díselo a quien la preparó."
+                return
+            }
+        }
+        conectar(\.salud, activar)
+    }
+
+    /// Las notificaciones del iPhone son las que llegan al reloj.
+    func conectarReloj(_ activar: Bool) async {
+        let permitido = activar ? await Avisos.pedirPermiso() : false
+        if activar && !permitido { error = "Activa las notificaciones de Peta en Ajustes de iOS." }
+        UserDefaults.standard.set(permitido, forKey: Avisos.claveReloj)
+        cambiar {
+            $0.conexiones.reloj = permitido
+            if permitido { $0.avisos = true }
+        }
+    }
+
+    /// Al volver a la app: calendario, salud y la hora de hoy.
+    func refrescar() async {
+        guard demo == nil else { return }
+        if estado.conexiones.calendario {
+            CalendarioiPhone.refrescar()
+            let desde = calendario.startOfDay(for: .now)
+            let hasta = calendario.date(byAdding: .day, value: 14, to: desde) ?? desde
+            ocupado = CalendarioiPhone.ocupado(desde: desde, hasta: hasta)
+                + CalendarioiPhone.diasEnteros(desde: desde, hasta: hasta)
+        } else {
+            ocupado = []
+        }
+        salud = estado.conexiones.salud ? await Salud.leer(calendario: calendario) : nil
+        // Si hoy hubo que mover la hora, se fija para que no cambie cada vez que se abre.
+        if let hoy = planDias.first, hoy.movida, let hora = hoy.hora {
+            fijar(hora: hora, dia: hoy.fecha)
+        } else {
+            publicar()
+        }
+    }
+
+    /// `nil` vuelve a la hora que elija Peta.
+    func fijar(hora: Int?, dia: Date) {
+        cambiar {
+            var horas = $0.horario?.horas ?? [:]
+            horas[Horario.clave(dia, calendario)] = hora
+            $0.horario?.horas = horas
+        }
+    }
+
+    private func sincronizar() {
+        let dias = planDias
+        var alarmas: [Alarmas.Alarma] = []
+        for dia in dias.prefix(7) {
+            func fecha(_ minuto: Int) -> Date? {
+                calendario.date(bySettingHour: minuto / 60, minute: minuto % 60, second: 0, of: dia.fecha)
+            }
+            if estado.conexiones.alarmaDespertar, let minuto = dia.despertar, let cuando = fecha(minuto) {
+                let que = dia.grupo.map { "Arriba · hoy toca \($0.texto.lowercased())" } ?? "Arriba"
+                alarmas.append(Alarmas.Alarma(fecha: cuando, titulo: que))
+            }
+            if estado.conexiones.alarmaEntreno, !dia.hecho, let grupo = dia.grupo, let minuto = dia.hora,
+               let cuando = fecha(minuto) {
+                alarmas.append(Alarmas.Alarma(fecha: cuando, titulo: "A entrenar: \(grupo.texto.lowercased())"))
+            }
+        }
+        alarmas.removeAll { $0.fecha <= .now }
+
+        // Solo se toca el sistema cuando algo cambia.
+        let firma = alarmas.map { "\($0.fecha.timeIntervalSince1970)\($0.titulo)" }.joined()
+        if firma != UserDefaults.standard.string(forKey: "firmaAlarmas") ?? "" {
+            UserDefaults.standard.set(firma, forKey: "firmaAlarmas")
+            let anterior = tareaAlarmas
+            let lista = alarmas
+            tareaAlarmas = Task {
+                await anterior?.value
+                do {
+                    try await Alarmas.programar(lista)
+                } catch {
+                    self.error = "No se pudieron poner las alarmas: \(error.localizedDescription)"
+                }
+            }
+        }
+
+        var entrenos: [(titulo: String, inicio: Date, minutos: Int)] = []
+        if estado.conexiones.anotar {
+            for sesion in sesiones {
+                guard let inicio = sesion.inicio else { continue }
+                entrenos.append(("Peta: \(sesion.plan.grupo.texto)", inicio, sesion.duracionMin))
+            }
+        }
+        let apuntado = entrenos.map { "\($0.inicio.timeIntervalSince1970)\($0.titulo)\($0.minutos)" }.joined()
+        if apuntado != UserDefaults.standard.string(forKey: "firmaCalendario") ?? "", CalendarioiPhone.permitido {
+            // Se guarda aunque falle, para no repetir el aviso a cada toque.
+            UserDefaults.standard.set(apuntado, forKey: "firmaCalendario")
+            do {
+                try CalendarioiPhone.anotar(entrenos)
+            } catch {
+                self.error = "No se pudo escribir en el calendario: \(error.localizedDescription)"
+            }
+        }
+    }
+
+
 
     /// Cambia el tipo de un día a mano; `nil` vuelve a lo que diga el horario.
     func marcar(dia: Date, como tipo: TipoDia?) {
@@ -231,7 +370,7 @@ final class Modelo {
     func plan(_ grupo: Grupo, minutos: Int) -> [EjercicioPlan] {
         Generador.generar(grupo: grupo, minutos: minutos,
                           inventario: estado[inventario: estado.lugar], historial: estado.entrenos,
-                          condicion: estado.condicion ?? Condicion(), objetivo: objetivo)
+                          condicion: estado.condicion ?? Condicion(), objetivo: objetivo, suave: motivoSuave != nil)
     }
 
     func preparar(_ grupo: Grupo, minutos: Int) {
@@ -320,7 +459,9 @@ final class Modelo {
         WidgetCenter.shared.reloadAllTimelines()
 
         Avisos.programar(actual.proximos, activos: estado.avisos)
-        Avisos.programarDias(planDias, activos: estado.avisos, calendario: calendario)
+        Avisos.programarDias(planDias, activos: estado.avisos, calendario: calendario,
+                             conAlarma: estado.conexiones.alarmaDespertar)
+        sincronizar()
         Avisos.descanso(hasta: estado.avisos ? estado.enCurso?.finDescanso : nil)
         Directo.mostrar(contenidoDirecto)
     }

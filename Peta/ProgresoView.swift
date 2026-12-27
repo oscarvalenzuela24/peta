@@ -22,6 +22,7 @@ struct ProgresoView: View {
                     if seccion == .cuerpo {
                         CuerpoView()
                     } else {
+                        TarjetaMusculos()
                         FuerzaView()
                     }
                 }
@@ -218,6 +219,32 @@ private struct CuerpoView: View {
             pesada[keyPath: indicador.campo].map { "\(indicador.nombre) \($0.corto) \(indicador.unidad)" }
         }
         return datos.isEmpty ? "Solo peso" : datos.joined(separator: " · ")
+    }
+}
+
+/// Series de la semana por músculo, frente a las que convienen.
+private struct TarjetaMusculos: View {
+    @Environment(Modelo.self) private var modelo
+
+    var body: some View {
+        let hechas = VolumenMuscular.semana(modelo.estado.entrenos, hoy: .now)
+        let meta = VolumenMuscular.meta(modelo.objetivo)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Series por músculo").font(.headline)
+            Text("Últimos 7 días · lo ideal son de \(Int(meta.lowerBound)) a \(Int(meta.upperBound))")
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach(Musculo.allCases, id: \.self) { musculo in
+                let series = hechas[musculo] ?? 0
+                HStack(spacing: 10) {
+                    Text(musculo.texto).font(.caption).frame(width: 82, alignment: .leading)
+                    ProgressView(value: min(series, meta.upperBound), total: meta.upperBound)
+                        .tint(series >= meta.lowerBound ? Tema.menta : Tema.ambar)
+                    Text(series.formatted(.number.precision(.fractionLength(0))))
+                        .font(.caption.bold().monospacedDigit()).frame(width: 24, alignment: .trailing)
+                }
+            }
+        }
+        .tarjeta()
     }
 }
 

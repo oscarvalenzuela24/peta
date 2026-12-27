@@ -3,8 +3,19 @@ import Foundation
 import PetaCore
 import UserNotifications
 
+/// Con la app delante iOS calla las notificaciones, y entonces tampoco llegan al reloj.
+final class PresentadorAvisos: NSObject, UNUserNotificationCenterDelegate, Sendable {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        UserDefaults.standard.bool(forKey: Avisos.claveReloj) ? [.banner, .sound] : []
+    }
+}
+
 /// Notificaciones locales: no necesitan cuenta de pago.
 enum Avisos {
+    nonisolated static let claveReloj = "avisarReloj"
+
     nonisolated static func pedirPermiso() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
@@ -27,7 +38,7 @@ enum Avisos {
     }
 
     /// Levantarse los días sin clase con entreno por la mañana, y pesarse.
-    static func programarDias(_ dias: [DiaPlan], activos: Bool, calendario: Calendar) {
+    static func programarDias(_ dias: [DiaPlan], activos: Bool, calendario: Calendar, conAlarma: Bool) {
         let centro = UNUserNotificationCenter.current()
         centro.removePendingNotificationRequests(withIdentifiers: (0..<14).flatMap { ["despertar-\($0)", "peso-\($0)"] })
         guard activos else { return }
@@ -44,7 +55,9 @@ enum Avisos {
         }
         for (i, dia) in dias.prefix(14).enumerated() {
             guard let despertar = dia.despertar else { continue }
-            if let grupo = dia.grupo, let hora = dia.hora, dia.tipo == .libre || dia.tipo == .vacaciones, hora < 12 * 60 {
+            // Con la alarma puesta sobra la notificación.
+            if !conAlarma, let grupo = dia.grupo, let hora = dia.hora, dia.tipo == .libre || dia.tipo == .vacaciones,
+               hora < 12 * 60 {
                 programar("despertar-\(i)", dia, despertar, "Arriba",
                           "Hoy toca \(grupo.texto.lowercased()) a las \(Planificador.reloj(hora))")
             }

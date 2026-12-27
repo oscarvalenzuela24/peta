@@ -53,6 +53,13 @@ private struct PrepararView: View {
                     }
                 }
                 Titulo("\(plan.count) ejercicios · \(plan.reduce(0) { $0 + $1.series }) series")
+                if let motivo = modelo.motivoSuave {
+                    Label(motivo, systemImage: "leaf.fill")
+                        .font(.caption.bold()).foregroundStyle(Tema.menta)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .tarjeta()
+                }
+                TarjetaCalentamiento(grupo: grupo)
                 ForEach(Array(plan.enumerated()), id: \.element.ejercicioId) { indice, paso in
                     HStack(spacing: 6) {
                     NavigationLink(value: paso.ejercicioId) {
@@ -150,6 +157,12 @@ private struct EnCursoView: View {
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
                 }
+                if modelo.pulsometro.activo {
+                    pulso
+                }
+                if hechas == 0 {
+                    TarjetaCalentamiento(grupo: curso.grupo)
+                }
                 if let record {
                     Label(record, systemImage: "trophy.fill")
                         .font(.headline)
@@ -195,6 +208,9 @@ private struct EnCursoView: View {
         }
         .animation(.spring(duration: 0.4), value: curso.finDescanso)
         .toolbar {
+            if !modelo.pulsometro.activo {
+                Button("Ver pulso", systemImage: "heart") { modelo.pulsometro.conectar() }
+            }
             Menu("Opciones", systemImage: "ellipsis") {
                 Button("Terminar ya", systemImage: "flag.checkered") { modelo.terminar() }
                 Button("Descartar", systemImage: "trash", role: .destructive) { descartando = true }
@@ -222,6 +238,23 @@ private struct EnCursoView: View {
             try? await Task.sleep(for: .seconds(fin.timeIntervalSinceNow))
             if !Task.isCancelled { modelo.saltarDescanso() }
         }
+    }
+
+    private var pulso: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "heart.fill").foregroundStyle(Tema.coral).symbolEffect(.pulse)
+            if let valor = modelo.pulsometro.pulso {
+                let zona = ZonaPulso.de(valor, edad: modelo.edad)
+                Text("\(valor) ppm").font(.system(.title2, design: .rounded, weight: .bold).monospacedDigit())
+                    .contentTransition(.numericText())
+                Spacer()
+                Text("Zona \(zona.zona) · \(zona.nombre)").font(.caption.bold()).foregroundStyle(.secondary)
+            } else {
+                Text(modelo.pulsometro.texto).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+            }
+        }
+        .tarjeta()
     }
 
     private func descanso(_ fin: Date) -> some View {
@@ -482,5 +515,27 @@ struct FinEntrenoView: View {
             BotonGrande(texto: "Listo", simbolo: "checkmark", color: color) { cerrar() }.padding()
         }
         .sensoryFeedback(.success, trigger: fin.id)
+    }
+}
+
+private struct TarjetaCalentamiento: View {
+    let grupo: Grupo
+    @State private var abierto = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $abierto) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Calentamiento.de(grupo), id: \.self) { paso in
+                    Label(paso, systemImage: "circle.fill").font(.caption)
+                }
+            }
+            .labelStyle(.titleOnly)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 8)
+        } label: {
+            Label("Calienta 5 minutos", systemImage: "flame.fill").font(.subheadline.bold())
+        }
+        .tint(Tema.ambar)
+        .tarjeta()
     }
 }

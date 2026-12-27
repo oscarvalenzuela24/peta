@@ -8,6 +8,8 @@ extension Patron {
         case .sentadilla, .zancada, .bisagra: Tema.naranja
         case .empujeHorizontal, .empujeVertical: Tema.coral
         case .tironHorizontal, .tironVertical: Tema.morado
+        case .biceps, .triceps, .hombroLateral, .posterior: Tema.azul
+        case .gemelos: Tema.naranja
         case .core: Tema.menta
         case .cardio: Tema.ambar
         }
@@ -15,14 +17,15 @@ extension Patron {
 }
 
 private enum Filtro: String, CaseIterable {
-    case todos = "Todos", pierna = "Pierna", empuje = "Empuje", tiron = "Tirón", core = "Core", cardio = "Cardio"
+    case todos = "Todos", pierna = "Pierna", empuje = "Empuje", tiron = "Tirón", brazos = "Brazos", core = "Core", cardio = "Cardio"
 
     func incluye(_ patron: Patron) -> Bool {
         switch self {
         case .todos: true
-        case .pierna: [.sentadilla, .zancada, .bisagra].contains(patron)
-        case .empuje: [.empujeHorizontal, .empujeVertical].contains(patron)
-        case .tiron: [.tironHorizontal, .tironVertical].contains(patron)
+        case .pierna: [.sentadilla, .zancada, .bisagra, .gemelos].contains(patron)
+        case .empuje: [.empujeHorizontal, .empujeVertical, .hombroLateral].contains(patron)
+        case .tiron: [.tironHorizontal, .tironVertical, .posterior].contains(patron)
+        case .brazos: [.biceps, .triceps].contains(patron)
         case .core: patron == .core
         case .cardio: patron == .cardio
         }

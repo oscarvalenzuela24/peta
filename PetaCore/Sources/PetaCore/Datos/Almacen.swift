@@ -16,6 +16,8 @@ public struct Estado: Codable, Sendable, Equatable {
     public var turno: Turno?
     /// Con horario, el plan se calcula solo y la rutina por días de la semana no se usa.
     public var horario: Horario?
+    /// Con qué se conecta Peta en este teléfono.
+    public var conexiones = Conexiones()
 
     public init() {}
 
@@ -33,6 +35,7 @@ public struct Estado: Codable, Sendable, Equatable {
         lugar = try c.decodeIfPresent(Lugar.self, forKey: .lugar) ?? .casa
         avisos = try c.decodeIfPresent(Bool.self, forKey: .avisos) ?? false
         condicion = try c.decodeIfPresent(Condicion.self, forKey: .condicion)
+        conexiones = try c.decodeIfPresent(Conexiones.self, forKey: .conexiones) ?? Conexiones()
         turno = try c.decodeIfPresent(Turno.self, forKey: .turno)
         horario = try c.decodeIfPresent(Horario.self, forKey: .horario)
         if horario == nil, let turno { horario = Horario(turno) }
@@ -42,6 +45,28 @@ public struct Estado: Codable, Sendable, Equatable {
     public subscript(inventario lugar: Lugar) -> Inventario {
         get { lugar == .casa ? casa : gimnasio }
         set { if lugar == .casa { casa = newValue } else { gimnasio = newValue } }
+    }
+}
+
+/// Todo apagado hasta que se activa.
+public struct Conexiones: Codable, Sendable, Equatable {
+    public var calendario = false
+    public var anotar = false
+    public var alarmaDespertar = false
+    public var alarmaEntreno = false
+    public var salud = false
+    public var reloj = false
+
+    public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        calendario = try c.decodeIfPresent(Bool.self, forKey: .calendario) ?? false
+        anotar = try c.decodeIfPresent(Bool.self, forKey: .anotar) ?? false
+        alarmaDespertar = try c.decodeIfPresent(Bool.self, forKey: .alarmaDespertar) ?? false
+        alarmaEntreno = try c.decodeIfPresent(Bool.self, forKey: .alarmaEntreno) ?? false
+        salud = try c.decodeIfPresent(Bool.self, forKey: .salud) ?? false
+        reloj = try c.decodeIfPresent(Bool.self, forKey: .reloj) ?? false
     }
 }
 

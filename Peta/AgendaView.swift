@@ -8,6 +8,16 @@ struct AgendaView: View {
     @State private var abierto: Date?
 
     var body: some View {
+        HStack {
+            Label(modelo.semanaCiclo == Ciclo.largo ? "Semana de descarga" : "Semana \(modelo.semanaCiclo) de \(Ciclo.largo)",
+                  systemImage: "arrow.triangle.2.circlepath")
+            Spacer()
+            NavigationLink { ConexionesView() } label: {
+                Label("Calendario y alarmas", systemImage: "alarm.fill")
+            }
+        }
+        .font(.caption.bold())
+        .foregroundStyle(.secondary)
         ForEach(Array(modelo.planDias.enumerated()), id: \.element.id) { indice, dia in
             tarjeta(dia, indice: indice)
                 .aparecer(min(indice, 5))
@@ -46,6 +56,13 @@ struct AgendaView: View {
             }
             if desplegado {
                 Text(dia.motivo).font(.caption).foregroundStyle(.secondary)
+                ForEach(dia.eventos.indices, id: \.self) { i in
+                    let evento = dia.eventos[i]
+                    Label(evento.todoElDia ? evento.titulo
+                          : "\(evento.inicio.formatted(date: .omitted, time: .shortened)) \(evento.titulo)",
+                          systemImage: "calendar")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 if let grupo = dia.grupo, !dia.hecho {
                     FilaMunecos(plan: modelo.plan(grupo, minutos: dia.minutos), color: color, abrir: abrir)
                     if indice == 0 {
@@ -66,6 +83,8 @@ struct AgendaView: View {
 struct MenuDia: View {
     @Environment(Modelo.self) private var modelo
     let dia: DiaPlan
+    @State private var eligiendo = false
+    @State private var elegida = Date.now
 
     var body: some View {
         Menu {
@@ -75,7 +94,18 @@ struct MenuDia: View {
                 }
             }
             Button("Según mi horario", systemImage: "arrow.uturn.backward") {
-                withAnimation(.spring(duration: 0.4)) { modelo.marcar(dia: dia.fecha, como: nil) }
+                withAnimation(.spring(duration: 0.4)) {
+                    modelo.marcar(dia: dia.fecha, como: nil)
+                    modelo.fijar(hora: nil, dia: dia.fecha)
+                }
+            }
+            if dia.grupo != nil, !dia.hecho {
+                Button("Cambiar la hora…", systemImage: "clock") {
+                    let minutos = dia.hora ?? 17 * 60
+                    elegida = modelo.calendario.date(bySettingHour: minutos / 60, minute: minutos % 60, second: 0,
+                                                     of: dia.fecha) ?? .now
+                    eligiendo = true
+                }
             }
         } label: {
             Label(dia.tipo.texto, systemImage: dia.tipo.simbolo)
@@ -87,6 +117,28 @@ struct MenuDia: View {
         }
         .tint(.primary)
         .sensoryFeedback(.selection, trigger: dia.tipo)
+        .sheet(isPresented: $eligiendo) {
+            NavigationStack {
+                DatePicker("Hora", selection: $elegida, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .navigationTitle("¿A qué hora entrenas?")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancelar") { eligiendo = false }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Guardar") {
+                                let c = modelo.calendario.dateComponents([.hour, .minute], from: elegida)
+                                modelo.fijar(hora: (c.hour ?? 0) * 60 + (c.minute ?? 0), dia: dia.fecha)
+                                eligiendo = false
+                            }
+                        }
+                    }
+            }
+            .presentationDetents([.height(320)])
+        }
     }
 }
 
@@ -111,14 +163,20 @@ struct TarjetaDia: View {
                              pesado ? "checkmark.circle.fill" : "scalemass.fill", Tema.menta)
                     }
                 }
-                if hoy.tipo == .escuela {
+                if hoy.tipo == .escuela || (hoy.tipo == .trabajo
+                    && horario.diasEscuela.contains(modelo.calendario.component(.weekday, from: hoy.fecha))) {
                     fila(horario.entrada, "Escuela hasta las \(Planificador.reloj(horario.salida))",
                          "graduationcap.fill", Tema.azul)
                     fila(horario.comido, "Ya comido", "fork.knife", Tema.naranja)
                 }
-                if let grupo = hoy.grupo, let hora = hoy.hora {
-                    fila(hora, hoy.hecho ? "\(grupo.texto): hecho" : "Entrena \(grupo.texto.lowercased())",
-                         grupo.simbolo, grupo.color)
+                if let grupo = hoy.grupo, hoy.hecho {
+                    Label("\(grupo.texto): hecho", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline).foregroundStyle(Tema.menta)
+                } else if let grupo = hoy.grupo, let hora = hoy.hora {
+                    fila(hora, "Entrena \(grupo.texto.lowercased())", grupo.simbolo, grupo.color)
+                    if hoy.movida {
+                        Text(hoy.motivo).font(.caption).foregroundStyle(Tema.ambar)
+                    }
                 } else {
                     Label(hoy.motivo, systemImage: "bed.double.fill").font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -189,5 +247,35 @@ struct TarjetaRevision: View {
             }
             .tarjeta()
         }
+    }
+}
+
+/// Sueño, pasos y pulso en reposo que llegan a Apple Salud.
+struct TarjetaSalud: View {
+    let datos: DatosSalud
+
+    var body: some View {
+        if !datos.vacio {
+            HStack {
+                if let sueño = datos.sueño {
+                    dato("Dormiste", "\(sueño.formatted(.number.precision(.fractionLength(1)))) h", "moon.fill", Tema.morado)
+                }
+                if let pasos = datos.pasos {
+                    dato("Pasos", pasos.formatted(), "figure.walk", Tema.menta)
+                }
+                if let reposo = datos.reposo {
+                    dato("En reposo", "\(reposo) ppm", "heart.fill", Tema.coral)
+                }
+            }
+            .tarjeta()
+        }
+    }
+
+    private func dato(_ titulo: String, _ valor: String, _ simbolo: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(titulo, systemImage: simbolo).font(.caption).foregroundStyle(color)
+            Text(valor).font(.system(.title3, design: .rounded, weight: .bold))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
