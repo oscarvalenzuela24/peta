@@ -77,21 +77,6 @@ struct EquipoView: View {
 
     var body: some View {
         Form {
-            Section("Qué hay") {
-                ForEach(Aparato.allCases, id: \.self) { aparato in
-                    Toggle(aparato.texto, isOn: Binding(
-                        get: { modelo.estado[inventario: lugar].aparatos.contains(aparato) },
-                        set: { hay in
-                            modelo.cambiar {
-                                if hay {
-                                    $0[inventario: lugar].aparatos.insert(aparato)
-                                } else {
-                                    $0[inventario: lugar].aparatos.remove(aparato)
-                                }
-                            }
-                        }))
-                }
-            }
             Section {
                 Toggle("Armo los pesos con discos", isOn: Binding(
                     get: { contados != nil },
@@ -102,7 +87,7 @@ struct EquipoView: View {
                         .multilineTextAlignment(.trailing)
                 }
                 if contados != nil {
-                    LabeledContent("Mancuerna sin discos (kg)") {
+                    LabeledContent("Mango sin discos (kg)") {
                         TextField("kg", value: Binding(get: { contados?.mangoKg ?? 0 },
                                                        set: { contados?.mangoKg = max($0, 0) }), format: .number)
                             .keyboardType(.decimalPad)
@@ -119,6 +104,21 @@ struct EquipoView: View {
                 Section("Pesos en kg, separados por espacios") {
                     TextField("Mancuernas", text: $mancuernas)
                     TextField("Discos", text: $discos)
+                }
+            }
+            Section("Qué hay") {
+                ForEach(Aparato.allCases, id: \.self) { aparato in
+                    Toggle(aparato.texto, isOn: Binding(
+                        get: { modelo.estado[inventario: lugar].aparatos.contains(aparato) },
+                        set: { hay in
+                            modelo.cambiar {
+                                if hay {
+                                    $0[inventario: lugar].aparatos.insert(aparato)
+                                } else {
+                                    $0[inventario: lugar].aparatos.remove(aparato)
+                                }
+                            }
+                        }))
                 }
             }
         }

@@ -310,7 +310,7 @@ private struct EnCursoView: View {
             NavigationLink(value: paso.ejercicioId) {
                 VStack(spacing: 8) {
                     Muneco(ejercicioId: paso.ejercicioId, animado: true, color: curso.grupo.color)
-                        .frame(height: 150)
+                        .frame(height: 120)
                     HStack {
                         Text(ejercicio?.nombre ?? paso.ejercicioId).font(.title2.bold()).multilineTextAlignment(.center)
                         Image(systemName: "info.circle").foregroundStyle(.secondary)
@@ -329,13 +329,6 @@ private struct EnCursoView: View {
                 Text("Última vez: \(ultima.map { texto($0, ejercicio) }.joined(separator: " · "))")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
-            if numero == 0 {
-                Button("No puedo con este, cambiar", systemImage: "arrow.triangle.2.circlepath") {
-                    cambiando = Pendiente(id: paso.ejercicioId)
-                }
-                .font(.caption.bold())
-                .buttonStyle(.glass)
-            }
             if numero == 0, indice == primeroPesado, let trabajo = curso.propuesta(indice).pesoKg, let ejercicio {
                 let subida = Calentamiento.aproximacion(
                     trabajo, pesos: modelo.estado[inventario: curso.lugar].pesos(para: ejercicio))
@@ -353,6 +346,13 @@ private struct EnCursoView: View {
                 if numero + 1 >= paso.series { elegido = nil }
             }
             .id("\(paso.ejercicioId)-\(numero)")
+            if numero == 0 {
+                Button("No puedo con este, cambiar", systemImage: "arrow.triangle.2.circlepath") {
+                    cambiando = Pendiente(id: paso.ejercicioId)
+                }
+                .font(.caption.bold())
+                .buttonStyle(.glass)
+            }
         }
         .tarjeta()
     }
