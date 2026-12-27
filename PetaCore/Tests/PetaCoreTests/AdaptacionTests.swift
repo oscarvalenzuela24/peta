@@ -14,8 +14,8 @@ private func dia(_ d: Int) -> Date {
     calendario.date(from: DateComponents(year: 2026, month: 12, day: d, hour: 12))!
 }
 
-private func sesion(_ d: Int, _ reps: Int, _ sensacion: Sensacion?) -> Entreno {
-    let series = [SerieHecha(pesoKg: 10, reps: reps), SerieHecha(pesoKg: 10, reps: reps)]
+private func sesion(_ d: Int, _ reps: Int, _ sensacion: Sensacion?, kg: Double = 10) -> Entreno {
+    let series = [SerieHecha(pesoKg: kg, reps: reps), SerieHecha(pesoKg: kg, reps: reps)]
     return Entreno(fecha: dia(d), grupo: .torso, lugar: .casa,
                    ejercicios: [EjercicioHecho(ejercicioId: "press-mancuernas", series: series, sensacion: sensacion)])
 }
@@ -26,11 +26,13 @@ private func propuesta(_ historial: [Entreno], _ condicion: Condicion = Condicio
 }
 
 @Test func seSubeSegunElRitmoYLaSensacion() {
-    #expect(propuesta([sesion(1, 12, .justo)]).pesoKg == 10)
-    #expect(propuesta([sesion(1, 12, .justo), sesion(3, 12, .justo)]).pesoKg == 12.5)
-    #expect(propuesta([sesion(1, 12, .facil)]).pesoKg == 12.5)
-    #expect(propuesta([sesion(1, 12, .justo), sesion(3, 12, .duro)]).pesoKg == 10)
-    #expect(propuesta([sesion(1, 6, .fallo)]).pesoKg == 7.5)
+    // De 17,5 a 20 kg: un salto que sí se puede dar.
+    func s(_ d: Int, _ reps: Int, _ sensacion: Sensacion) -> Entreno { sesion(d, reps, sensacion, kg: 17.5) }
+    #expect(propuesta([s(1, 12, .justo)]).pesoKg == 17.5)
+    #expect(propuesta([s(1, 12, .justo), s(3, 12, .justo)]).pesoKg == 20)
+    #expect(propuesta([s(1, 12, .facil)]).pesoKg == 20)
+    #expect(propuesta([s(1, 12, .justo), s(3, 12, .duro)]).pesoKg == 17.5)
+    #expect(propuesta([s(1, 6, .fallo)]).pesoKg == 15)
     #expect(propuesta([]).pesoKg == nil)
 }
 
