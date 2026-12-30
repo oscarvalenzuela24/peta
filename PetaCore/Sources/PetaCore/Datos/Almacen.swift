@@ -21,6 +21,12 @@ public struct Estado: Codable, Sendable, Equatable {
 
     /// Lo que los pesajes han cambiado en la rutina.
     public var ajuste = Ajuste()
+    /// Los discos en libras ya cuentan como kilos cerrados en todo lo apuntado.
+    public var librasCerradas = true
+    /// Junta de dos en dos los ejercicios pequeños para ahorrar tiempo.
+    public var parejas = false
+    /// Cuándo se guardó la última copia fuera de la app.
+    public var ultimaCopia: Date?
 
     public init() {}
 
@@ -40,6 +46,9 @@ public struct Estado: Codable, Sendable, Equatable {
         condicion = try c.decodeIfPresent(Condicion.self, forKey: .condicion)
         conexiones = try c.decodeIfPresent(Conexiones.self, forKey: .conexiones) ?? Conexiones()
         ajuste = try c.decodeIfPresent(Ajuste.self, forKey: .ajuste) ?? Ajuste()
+        librasCerradas = try c.decodeIfPresent(Bool.self, forKey: .librasCerradas) ?? false
+        parejas = try c.decodeIfPresent(Bool.self, forKey: .parejas) ?? false
+        ultimaCopia = try c.decodeIfPresent(Date.self, forKey: .ultimaCopia)
         turno = try c.decodeIfPresent(Turno.self, forKey: .turno)
         horario = try c.decodeIfPresent(Horario.self, forKey: .horario)
         if horario == nil, let turno { horario = Horario(turno) }
@@ -84,7 +93,34 @@ public struct Almacen: Sendable {
     /// Sin fichero devuelve un estado vacío; con un fichero ilegible lanza, para no sobrescribirlo.
     public func cargar() throws -> Estado {
         guard FileManager.default.fileExists(atPath: url.path) else { return Estado() }
-        return try JSONDecoder().decode(Estado.self, from: Data(contentsOf: url))
+        let datos = try Data(contentsOf: url)
+        var estado = try JSONDecoder().decode(Estado.self, from: datos)
+        if !estado.librasCerradas {
+            // Antes de tocar los pesos apuntados, se guarda el original al lado.
+            try apartar("antes-de-cerrar-libras")
+            estado.cerrarLibras()
+        }
+        return estado
+    }
+
+    /// Copia el fichero actual junto a él con otro nombre.
+    public func apartar(_ nombre: String) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try Data(contentsOf: url).write(
+            to: url.deletingLastPathComponent().appending(path: "\(nombre).json"), options: .atomic)
+    }
+
+    /// Lo que se guarda fuera de la app.
+    public static func copia(_ estado: Estado) throws -> Data {
+        try JSONEncoder().encode(estado)
+    }
+
+    /// Lee una copia; lanza si no es de Peta.
+    public static func leer(copia datos: Data) throws -> Estado {
+        var estado = try JSONDecoder().decode(Estado.self, from: datos)
+        guard estado.perfil != nil else { throw CocoaError(.fileReadCorruptFile) }
+        estado.cerrarLibras()
+        return estado
     }
 
     public func guardar(_ estado: Estado) throws {

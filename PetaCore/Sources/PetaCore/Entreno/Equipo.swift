@@ -20,10 +20,18 @@ public struct Disco: Codable, Sendable, Equatable {
         self.cantidad = cantidad
     }
 
-    public var kg: Double { libras ? peso * 0.45359237 : peso }
+    /// Las libras se cierran al disco en kilos de siempre: 10 lb cuentan como 5 kg y 45 lb como 20.
+    public var kg: Double { libras ? max((kgExacto / 2.5).rounded() * 2.5, 1.25) : peso }
+
+    /// Lo que pesa de verdad.
+    var kgExacto: Double { libras ? peso * 0.45359237 : peso }
 
     public var texto: String {
         "\(peso.formatted(.number.precision(.fractionLength(0...2)))) \(libras ? "lb" : "kg")"
+    }
+
+    public var textoKg: String {
+        "\(kg.formatted(.number.precision(.fractionLength(0...2)))) kg"
     }
 }
 
@@ -64,14 +72,14 @@ public struct Inventario: Codable, Sendable, Equatable {
     }
 
     /// Qué se puede poner a cada lado: gramos y los discos que hacen falta, los menos posibles.
-    private func lados(_ ejercicio: Ejercicio) -> [Int: [Disco]]? {
+    private func lados(_ ejercicio: Ejercicio, exacto: Bool = false) -> [Int: [Disco]]? {
         guard let discos, ejercicio.carga != .corporal else { return nil }
         // En la barra va todo; con dos mancuernas, cada disco se reparte entre cuatro extremos.
         let disponibles = ejercicio.carga == .barra ? discos.barra + discos.mancuerna : discos.mancuerna
         let extremos = ejercicio.carga == .mancuernas && !ejercicio.unaMancuerna ? 4 : 2
         var lados: [Int: [Disco]] = [0: []]
         for disco in disponibles.sorted(by: { $0.kg > $1.kg }) {
-            let gramos = Int((disco.kg * 1000).rounded())
+            let gramos = Int(((exacto ? disco.kgExacto : disco.kg) * 1000).rounded())
             for (suma, usados) in lados {
                 for n in stride(from: 1, through: disco.cantidad / extremos, by: 1) {
                     let total = suma + n * gramos
@@ -109,15 +117,70 @@ public struct Inventario: Codable, Sendable, Equatable {
         guard let usados = lados(ejercicio)?.first(where: { abs(total($0.key, ejercicio) - kilos) < 0.01 })?.value
         else { return nil }
         if usados.isEmpty { return ejercicio.carga == .barra ? "La barra sola" : "La mancuerna sola" }
-        var cuenta: [(disco: Disco, n: Int)] = []
+        var cuenta: [(disco: String, n: Int)] = []
         for disco in usados {
-            if let i = cuenta.firstIndex(where: { $0.disco == disco }) {
+            if let i = cuenta.firstIndex(where: { $0.disco == disco.textoKg }) {
                 cuenta[i].n += 1
             } else {
-                cuenta.append((disco, 1))
+                cuenta.append((disco.textoKg, 1))
             }
         }
-        return "Por lado: " + cuenta.map { "\($0.n) de \($0.disco.texto)" }.joined(separator: " + ")
+        return "Por lado: " + cuenta.map { "\($0.n) de \($0.disco)" }.joined(separator: " + ")
+    }
+}
+
+extension Inventario {
+    /// Los pesos con libras exactas que cambian al cerrarlas: antes y ahora.
+    fileprivate func cerrados(_ ejercicio: Ejercicio) -> [(antes: Double, ahora: Double)] {
+        guard let discos, (discos.barra + discos.mancuerna).contains(where: \.libras),
+              let lados = lados(ejercicio, exacto: true) else { return [] }
+        return lados.compactMap { gramos, usados in
+            guard usados.contains(where: \.libras) else { return nil }
+            let ahora = usados.reduce(0) { $0 + Int(($1.kg * 1000).rounded()) }
+            return (total(gramos, ejercicio), total(ahora, ejercicio))
+        }
+    }
+}
+
+extension Estado {
+    /// Pasa lo ya apuntado con libras exactas a los kilos cerrados, para que no salgan récords ni bajadas falsas.
+    mutating func cerrarLibras() {
+        guard !librasCerradas else { return }
+        librasCerradas = true
+        var tablas: [String: [(antes: Double, ahora: Double)]] = [:]
+        let inventarios = [Lugar.casa: casa, .gimnasio: gimnasio]
+        func cerrar(_ kilos: Double?, _ id: String, _ lugar: Lugar) -> Double? {
+            guard let kilos, let ejercicio = Catalogo.ejercicio(id) else { return kilos }
+            let clave = "\(lugar.rawValue)-\(id)"
+            let tabla = tablas[clave] ?? inventarios[lugar]?.cerrados(ejercicio) ?? []
+            tablas[clave] = tabla
+            return tabla.first { abs($0.antes - kilos) < 0.015 }?.ahora ?? kilos
+        }
+        for i in entrenos.indices {
+            for j in entrenos[i].ejercicios.indices {
+                let id = entrenos[i].ejercicios[j].ejercicioId
+                for k in entrenos[i].ejercicios[j].series.indices {
+                    entrenos[i].ejercicios[j].series[k].pesoKg =
+                        cerrar(entrenos[i].ejercicios[j].series[k].pesoKg, id, entrenos[i].lugar)
+                }
+            }
+        }
+        if var curso = enCurso {
+            for i in curso.plan.indices {
+                let id = curso.plan[i].ejercicioId
+                curso.plan[i].pesoKg = cerrar(curso.plan[i].pesoKg, id, curso.lugar)
+                for k in curso.hechas[i].indices {
+                    curso.hechas[i][k].pesoKg = cerrar(curso.hechas[i][k].pesoKg, id, curso.lugar)
+                }
+            }
+            enCurso = curso
+        }
+        if var nueva = condicion {
+            for (id, marca) in nueva.marcas {
+                nueva.marcas[id]?.pesoKg = cerrar(marca.pesoKg, id, .casa) ?? marca.pesoKg
+            }
+            condicion = nueva
+        }
     }
 }
 

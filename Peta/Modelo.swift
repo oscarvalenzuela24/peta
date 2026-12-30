@@ -79,6 +79,49 @@ final class Modelo {
         publicar()
     }
 
+    // MARK: Copias
+
+    func copia() -> Data? {
+        do {
+            return try Almacen.copia(estado)
+        } catch {
+            self.error = "No se pudo preparar la copia: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    /// Lo que había se aparta en otro fichero antes de cambiarlo.
+    func restaurar(_ copia: Estado) {
+        if demo == nil {
+            do {
+                try almacen.apartar("antes-de-restaurar")
+            } catch {
+                self.error = "No se restauró: no pude apartar lo que tienes ahora."
+                return
+            }
+            puedeGuardar = true
+        }
+        cambiar { $0 = copia }
+    }
+
+    /// Cambia una serie de un entreno pasado o la borra; sin series, el entreno desaparece.
+    func corregir(entreno id: UUID, ejercicio: Int, serie: Int, por nueva: SerieHecha?) {
+        cambiar { estado in
+            guard let i = estado.entrenos.firstIndex(where: { $0.id == id }),
+                  estado.entrenos[i].ejercicios.indices.contains(ejercicio),
+                  estado.entrenos[i].ejercicios[ejercicio].series.indices.contains(serie) else { return }
+            if let nueva {
+                estado.entrenos[i].ejercicios[ejercicio].series[serie] = nueva
+                return
+            }
+            estado.entrenos[i].ejercicios[ejercicio].series.remove(at: serie)
+            if estado.entrenos[i].ejercicios[ejercicio].series.isEmpty {
+                estado.entrenos[i].ejercicios.remove(at: ejercicio)
+            }
+            if estado.entrenos[i].ejercicios.isEmpty { estado.entrenos.remove(at: i) }
+        }
+    }
+
     // MARK: Calendario
 
     var edad: Int {
@@ -392,10 +435,11 @@ final class Modelo {
         let esHoy = calendario.isDateInToday(dia)
         // Siempre a la misma hora, para que «ayer» no dependa de cuándo se mire.
         let tarde = calendario.date(bySettingHour: 18, minute: 0, second: 0, of: dia) ?? dia
-        return Generador.generar(grupo: grupo, minutos: minutos,
+        let pasos = Generador.generar(grupo: grupo, minutos: minutos,
                           inventario: estado[inventario: estado.lugar], historial: estado.entrenos,
                           condicion: estado.condicion ?? Condicion(), objetivo: objetivo, suave: esHoy && motivoSuave != nil,
                           ajuste: estado.ajusteVigente, hoy: tarde, manana: manana)
+        return estado.parejas ? Generador.emparejar(pasos) : pasos
     }
 
     func preparar(_ grupo: Grupo, minutos: Int) {
@@ -428,7 +472,7 @@ final class Modelo {
         switch accion {
         case .serieHecha:
             guard let curso = estado.enCurso, let indice = curso.actual else { return }
-            marcar(indice, serie: curso.propuesta(indice))
+            marcar(indice, serie: curso.sugerida(indice, inventario: estado[inventario: curso.lugar]).serie)
         case .saltarDescanso:
             saltarDescanso()
         case .masDescanso:
@@ -505,7 +549,7 @@ final class Modelo {
         }
         let paso = curso.plan[indice]
         let ejercicio = Catalogo.ejercicio(paso.ejercicioId)
-        let serie = curso.propuesta(indice)
+        let serie = curso.sugerida(indice, inventario: estado[inventario: curso.lugar]).serie
         let numero = curso.hechas[indice].count + 1
         let peso = serie.pesoKg.map { " · \($0.corto) kg" } ?? ""
         let descansando = curso.finDescanso.map { $0 > .now } ?? false

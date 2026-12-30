@@ -21,6 +21,8 @@ public struct Pesada: Codable, Sendable, Equatable, Identifiable {
     public var edadCorporal: Double?
     public var pulso: Double?
     public var puntuacion: Double?
+    /// Con cinta métrica, a la altura del ombligo.
+    public var cinturaCm: Double?
 
     public init(id: UUID = UUID(), fecha: Date, pesoKg: Double, grasaPct: Double? = nil,
                 fuente: FuentePesada = .manual, aguaPct: Double? = nil, musculoKg: Double? = nil) {
@@ -34,9 +36,9 @@ public struct Pesada: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-/// Los datos que la báscula enseña en Huawei Salud, además del peso y el IMC (que se calcula).
+/// Los datos que la báscula enseña en Huawei Salud, además del peso y el IMC (que se calcula), y la cintura.
 public enum Indicador: String, Sendable, CaseIterable, Identifiable {
-    case grasa, esqueletico, musculo, agua, proteina, hueso, visceral, metabolismo, magra, edadCorporal, pulso, puntuacion
+    case grasa, esqueletico, musculo, agua, proteina, hueso, visceral, metabolismo, magra, edadCorporal, pulso, puntuacion, cintura
 
     public var id: String { rawValue }
 
@@ -54,6 +56,7 @@ public enum Indicador: String, Sendable, CaseIterable, Identifiable {
         case .edadCorporal: "Edad corporal"
         case .pulso: "Frecuencia cardíaca"
         case .puntuacion: "Puntuación"
+        case .cintura: "Cintura"
         }
     }
 
@@ -66,6 +69,7 @@ public enum Indicador: String, Sendable, CaseIterable, Identifiable {
         case .edadCorporal: "años"
         case .pulso: "lpm"
         case .puntuacion: "pts"
+        case .cintura: "cm"
         }
     }
 
@@ -84,13 +88,14 @@ public enum Indicador: String, Sendable, CaseIterable, Identifiable {
         case .edadCorporal: 10...100
         case .pulso: 30...220
         case .puntuacion: 0...100
+        case .cintura: 40...200
         }
     }
 
     /// `true` si mejorar es bajar.
     public var mejorBajar: Bool {
         switch self {
-        case .grasa, .visceral, .edadCorporal, .pulso: true
+        case .grasa, .visceral, .edadCorporal, .pulso, .cintura: true
         default: false
         }
     }
@@ -109,6 +114,7 @@ public enum Indicador: String, Sendable, CaseIterable, Identifiable {
         case .edadCorporal: \.edadCorporal
         case .pulso: \.pulso
         case .puntuacion: \.puntuacion
+        case .cintura: \.cinturaCm
         }
     }
 }
@@ -161,6 +167,24 @@ public struct MetricasCuerpo: Sendable, Equatable {
 }
 
 public enum Tendencia {
+    /// Lo que ha cambiado la cintura en unos dos meses; `nil` sin dos medidas separadas al menos dos semanas.
+    public static func cintura(_ pesadas: [Pesada], hoy: Date) -> Double? {
+        let puntos = serie(.cintura, pesadas).filter { hoy.timeIntervalSince($0.fecha) <= 60 * 86_400 }
+        guard let primera = puntos.first, let ultima = puntos.last,
+              ultima.fecha.timeIntervalSince(primera.fecha) >= 14 * 86_400 else { return nil }
+        return ultima.valor - primera.valor
+    }
+
+    /// Una pregunta si el peso se aleja mucho del anterior: casi siempre es un error al apuntarlo.
+    public static func sospecha(_ kilos: Double, fecha: Date, pesadas: [Pesada]) -> String? {
+        guard let anterior = pesadas.filter({ $0.fecha < fecha }).max(by: { $0.fecha < $1.fecha }) else { return nil }
+        let dias = max(fecha.timeIntervalSince(anterior.fecha) / 86_400, 1)
+        let cambio = kilos - anterior.pesoKg
+        guard abs(cambio) > anterior.pesoKg * min(0.03 + dias * 0.002, 0.15) else { return nil }
+        let cuanto = abs(cambio).formatted(.number.precision(.fractionLength(0...1)))
+        return "Son \(cuanto) kg \(cambio > 0 ? "más" : "menos") que la última vez. ¿Está bien escrito?"
+    }
+
     /// Los valores apuntados de un indicador, del más antiguo al más reciente.
     public static func serie(_ indicador: Indicador, _ pesadas: [Pesada]) -> [Punto] {
         pesadas.sorted { $0.fecha < $1.fecha }.compactMap { pesada in

@@ -73,6 +73,11 @@ public enum Progresion {
             return propuesta(bajar(usado, ejercicio: ejercicio, inventario: inventario),
                              "Bajas: la última vez no te salió")
         }
+        // Si a mitad hubo que bajar el peso, se empieza por el que salió bien.
+        let conKilos = ultima.series.compactMap(\.pesoKg)
+        if let final = conKilos.last, final < usado, conKilos.filter({ $0 < usado }).count * 2 >= conKilos.count {
+            return propuesta(final, "Empiezas con el peso que te salió bien")
+        }
         func exito(_ hecho: EjercicioHecho) -> Bool {
             hecho.series.count >= 2 && hecho.series.allSatisfy { $0.reps >= repsMax }
                 && hecho.series.compactMap(\.pesoKg).max() == usado

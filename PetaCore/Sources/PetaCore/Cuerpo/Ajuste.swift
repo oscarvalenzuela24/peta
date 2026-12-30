@@ -100,7 +100,13 @@ public enum Ajustador {
                           "Con 4 pesajes repartidos en 10 días empiezo a ajustar tu rutina. Llevas \(recientes) este mes.", .info)
         }
         let cambio = "\(abs(peso.pct).formatted(.number.precision(.fractionLength(0...1)))) % por semana"
-        let pierdeMusculo = (musculo?.pct ?? 0) < -0.7 && peso.pct < 0
+        // La báscula calcula el músculo por el agua: si la fuerza aguanta, no se está perdiendo.
+        let marcaMenos = (musculo?.pct ?? 0) < -0.7 && peso.pct < 0
+        let aguanta = Descarga.fuerza(estado.entrenos, hoy: hoy).map { $0 >= 0.98 } ?? false
+        let pierdeMusculo = marcaMenos && !aguanta
+        let agua = marcaMenos && aguanta
+            ? " La báscula marca menos músculo, pero tu fuerza se mantiene: suele ser agua." : ""
+        let cintura = Tendencia.cintura(pesadas, hoy: hoy) ?? 0
         let come = "Come un poco más, sobre todo proteína."
 
         switch perfil.objetivo {
@@ -113,10 +119,14 @@ public enum Ajustador {
                 return salida(.pierdeMusculo, "Estás perdiendo músculo",
                               "Bajas un \(cambio), pero parte es músculo. No bajes los pesos y duerme bien. \(come)", .ojo)
             }
-            if peso.pct <= -0.2 { return salida(.bien, "Vas bien", "Bajas un \(cambio). Sigue igual.", .bien) }
+            if peso.pct <= -0.2 { return salida(.bien, "Vas bien", "Bajas un \(cambio). Sigue igual.\(agua)", .bien) }
             if let grasa, grasa.pct < -0.7, (musculo?.pct ?? 0) > -0.3 {
                 return salida(.recomposicion, "Vas bien aunque el peso no baje",
                               "Pierdes grasa y conservas el músculo. Sigue igual.", .bien)
+            }
+            if cintura <= -1 {
+                return salida(.recomposicion, "Vas bien aunque el peso no baje",
+                              "Tu cintura ha bajado \(abs(cintura).formatted(.number.precision(.fractionLength(0...1)))) cm: estás perdiendo grasa. Sigue igual.", .bien)
             }
             return salida(.noBaja, "El peso no baja", menor
                           ? "Camina más cada día y duerme tus horas." : "Camina más cada día o reduce un poco las raciones.", .ojo)
@@ -137,7 +147,7 @@ public enum Ajustador {
             if pierdeMusculo {
                 return salida(.pierdeMusculo, "Estás perdiendo músculo", "No bajes los pesos y duerme bien. \(come)", .ojo)
             }
-            if abs(peso.pct) <= 0.4 { return salida(.bien, "Peso estable", "Justo lo que buscas.", .bien) }
+            if abs(peso.pct) <= 0.4 { return salida(.bien, "Peso estable", "Justo lo que buscas.\(agua)", .bien) }
             return peso.pct > 0
                 ? salida(.sube, "El peso sube", "Vas al \(cambio). Muévete algo más cada día.", .ojo)
                 : salida(.baja, "El peso baja", "Vas al \(cambio). \(come)", .ojo)

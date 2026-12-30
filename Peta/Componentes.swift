@@ -33,12 +33,14 @@ extension View {
 
 private struct Aparecer: ViewModifier {
     let indice: Int
+    @Environment(\.accessibilityReduceMotion) private var sinMovimiento
     @State private var visible = false
 
     func body(content: Content) -> some View {
         content
             .opacity(visible ? 1 : 0)
-            .offset(y: visible ? 0 : 26)
+            .offset(y: visible || sinMovimiento ? 0 : 26)
+            .scaleEffect(visible || sinMovimiento ? 1 : 0.96)
             .onAppear {
                 withAnimation(.spring(duration: 0.55, bounce: 0.25).delay(Double(indice) * 0.07)) { visible = true }
             }

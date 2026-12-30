@@ -26,6 +26,13 @@ public enum Revision {
             lista.append(analisis.consejo)
         }
 
+        if let altura = estado.perfil?.alturaCm,
+           let medida = Tendencia.serie(.cintura, estado.pesadas).last, hoy.timeIntervalSince(medida.fecha) <= 45 * dia,
+           medida.valor >= altura / 2 {
+            decir("Vigila la cintura",
+                  "Lo sano es que mida menos de la mitad que tu altura: por debajo de \(Int(altura / 2)) cm.", .info)
+        }
+
         let semana = estado.entrenos.filter { hoy.timeIntervalSince($0.fecha) <= 7 * dia }
         let objetivo = estado.horario?.sesiones ?? estado.rutina.count
         if objetivo > 0, !estado.entrenos.isEmpty {
@@ -46,6 +53,9 @@ public enum Revision {
         }
         if let fecha = estado.condicion?.fecha, hoy.timeIntervalSince(fecha) > 42 * dia {
             decir("Repite el test", "Han pasado más de seis semanas: seguro que ya haces más repeticiones.", .info)
+        }
+        if estado.entrenos.count >= 3, estado.ultimaCopia.map({ hoy.timeIntervalSince($0) > 30 * dia }) ?? true {
+            decir("Guarda una copia", "Si borras Peta se pierde todo. En Ajustes, «Guardar copia» y elige Archivos.", .info)
         }
         return lista
     }

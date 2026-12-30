@@ -83,6 +83,16 @@ enum Demo {
             estado.casa.discos = Discos(barra: [Disco(peso: 10, libras: true, cantidad: 8)],
                                         mancuerna: [Disco(peso: 2.5, cantidad: 6), Disco(peso: 1.25, cantidad: 6)])
         }
+        if pantalla == "pareja" {
+            let plan = Generador.emparejar(Generador.generar(grupo: .tiron, minutos: 60, inventario: estado.casa,
+                                                             historial: estado.entrenos))
+            var curso = EnCurso(inicio: ahora.addingTimeInterval(-31 * 60), grupo: .tiron, lugar: .casa, plan: plan)
+            while let i = curso.actual, plan[i].pareja == nil || curso.hechas[i].count < 1 {
+                curso.marcar(i, serie: curso.propuesta(i), ahora: ahora)
+                curso.valorar(plan[i].ejercicioId, .justo)
+            }
+            estado.enCurso = curso
+        }
         if pantalla == "primera" {
             let plan = Generador.generar(grupo: .pierna, minutos: 45, inventario: estado.casa,
                                          historial: estado.entrenos)

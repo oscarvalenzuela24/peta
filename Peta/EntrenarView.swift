@@ -85,6 +85,15 @@ private struct PrepararView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                Toggle(isOn: Binding(get: { modelo.estado.parejas },
+                                     set: { activar in modelo.cambiar { $0.parejas = activar } })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Ejercicios en pareja", systemImage: "arrow.left.arrow.right").font(.subheadline.bold())
+                        Text("Alterna los pequeños para acabar antes").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .tint(grupo.color)
+                .tarjeta()
                 TarjetaCalentamiento(grupo: grupo)
                 ForEach(Array(plan.enumerated()), id: \.element.ejercicioId) { indice, paso in
                     HStack(spacing: 6) {
@@ -99,6 +108,10 @@ private struct PrepararView: View {
                                 if let refuerzo = textoRefuerzo(paso) {
                                     Label(refuerzo, systemImage: "plus.circle.fill")
                                         .font(.caption.bold()).foregroundStyle(Tema.menta)
+                                }
+                                if let pareja = paso.pareja {
+                                    Label("Pareja \(pareja)", systemImage: "arrow.left.arrow.right")
+                                        .font(.caption.bold()).foregroundStyle(Tema.azul)
                                 }
                                 if let motivo = paso.motivo {
                                     Text(motivo).font(.caption.bold()).foregroundStyle(grupo.color)
@@ -168,6 +181,8 @@ private struct EnCursoView: View {
     @State private var descartando = false
     @State private var totalDescanso = 60.0
     @State private var cambiando: Pendiente?
+    @State private var corrigiendo: SerieElegida?
+    @State private var descansos = 0
 
     var body: some View {
         let activo = elegido ?? curso.actual
@@ -247,6 +262,17 @@ private struct EnCursoView: View {
             }
         }
         .sheet(item: $cambiando) { CambiarView(ejercicioId: $0.id) }
+        .sheet(item: $corrigiendo) { elegida in
+            if curso.hechas.indices.contains(elegida.ejercicio),
+               curso.hechas[elegida.ejercicio].indices.contains(elegida.numero) {
+                CorregirSerieView(numero: elegida.numero, serie: curso.hechas[elegida.ejercicio][elegida.numero],
+                                  ejercicio: Catalogo.ejercicio(curso.plan[elegida.ejercicio].ejercicioId),
+                                  inventario: modelo.estado[inventario: curso.lugar], color: curso.grupo.color) { nueva in
+                    record = nil
+                    modelo.cambiar { $0.enCurso?.corregir(elegida.ejercicio, serie: elegida.numero, por: nueva) }
+                }
+            }
+        }
         // Cerrar la hoja sin contestar cuenta como «justo».
         .sheet(item: Binding(get: { curso.sinValorar.map(Pendiente.init) }, set: { nuevo in
             if nuevo == nil, let id = modelo.estado.enCurso?.sinValorar { modelo.valorar(id, .justo) }
@@ -261,11 +287,16 @@ private struct EnCursoView: View {
         }
         .sensoryFeedback(.success, trigger: records)
         .sensoryFeedback(.impact(weight: .heavy), trigger: hechas)
+        .sensoryFeedback(.start, trigger: descansos)
         // Al acabar el descanso hay que redibujar para quitar la cuenta atrás.
         .task(id: curso.finDescanso) {
             guard let fin = curso.finDescanso, fin > .now else { return }
             totalDescanso = max(fin.timeIntervalSinceNow, 1)
-            try? await Task.sleep(for: .seconds(fin.timeIntervalSinceNow))
+            try? await Task.sleep(for: .seconds(max(fin.timeIntervalSinceNow, 0)))
+            guard !Task.isCancelled else { return }
+            descansos += 1
+            // Guardar borra el aviso pendiente: se espera a que haya salido.
+            try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { modelo.saltarDescanso() }
         }
     }
@@ -300,13 +331,20 @@ private struct EnCursoView: View {
                     .frame(width: 50)
             }
             .frame(width: 68, height: 68)
-            Text("Descansa").font(.headline)
+            Text(cambiaDeEjercicio ? "Cambia de ejercicio" : "Descansa").font(.headline)
+                .minimumScaleFactor(0.7)
             Spacer()
             Button("+15 s") { modelo.masDescanso() }.buttonStyle(.glass)
             Button("Saltar") { modelo.saltarDescanso() }.buttonStyle(.glassProminent)
         }
         .padding(12)
         .glassEffect(.regular, in: .rect(cornerRadius: 26))
+    }
+
+    /// En pareja, entre un ejercicio y el otro.
+    private var cambiaDeEjercicio: Bool {
+        guard let actual = curso.actual, let otro = curso.companero(actual) else { return false }
+        return curso.hechas[actual].count < curso.hechas[otro].count
     }
 
     /// El primer ejercicio grande con peso: el que pide series de subida.
@@ -320,6 +358,7 @@ private struct EnCursoView: View {
         let paso = curso.plan[indice]
         let ejercicio = Catalogo.ejercicio(paso.ejercicioId)
         let numero = curso.hechas[indice].count
+        let sugerida = curso.sugerida(indice, inventario: modelo.estado[inventario: curso.lugar])
         VStack(spacing: 14) {
             NavigationLink(value: paso.ejercicioId) {
                 VStack(spacing: 8) {
@@ -338,7 +377,12 @@ private struct EnCursoView: View {
             if let refuerzo = textoRefuerzo(paso) {
                 Label(refuerzo, systemImage: "plus.circle.fill").font(.caption.bold()).foregroundStyle(Tema.menta)
             }
-            if let motivo = paso.motivo {
+            if let otro = curso.companero(indice) {
+                Label("En pareja con \(Catalogo.ejercicio(curso.plan[otro].ejercicioId)?.nombre.lowercased() ?? "")",
+                      systemImage: "arrow.left.arrow.right")
+                    .font(.caption.bold()).foregroundStyle(Tema.azul).multilineTextAlignment(.center)
+            }
+            if let motivo = sugerida.motivo ?? paso.motivo {
                 Label(motivo, systemImage: "lightbulb.fill").font(.caption.bold()).foregroundStyle(Tema.ambar)
                     .multilineTextAlignment(.center)
             }
@@ -355,14 +399,19 @@ private struct EnCursoView: View {
                         .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }
-            SerieEditor(inicial: curso.propuesta(indice), ejercicio: ejercicio,
+            if numero > 0 {
+                SeriesHechas(series: curso.hechas[indice], ejercicio: ejercicio, color: curso.grupo.color) {
+                    corrigiendo = SerieElegida(ejercicio: indice, numero: $0)
+                }
+            }
+            SerieEditor(inicial: sugerida.serie, ejercicio: ejercicio,
                         inventario: modelo.estado[inventario: curso.lugar], color: curso.grupo.color) { serie in
                 let esRecord = modelo.marcar(indice, serie: serie)
                 record = esRecord ? "¡Récord en \(ejercicio?.nombre ?? "este ejercicio")!" : nil
                 if esRecord { records += 1 }
-                if numero + 1 >= paso.series { elegido = nil }
+                if numero + 1 >= paso.series || paso.pareja != nil { elegido = nil }
             }
-            .id("\(paso.ejercicioId)-\(numero)")
+            .id("\(paso.ejercicioId)-\(numero)-\(sugerida.serie.pesoKg ?? 0)-\(sugerida.serie.reps)")
             if numero == 0 {
                 Button("No puedo con este, cambiar", systemImage: "arrow.triangle.2.circlepath") {
                     cambiando = Pendiente(id: paso.ejercicioId)
@@ -447,21 +496,23 @@ private struct ValoracionView: View {
     }
 }
 
-private struct SerieEditor: View {
+struct SerieEditor: View {
     let ejercicio: Ejercicio?
     let inventario: Inventario
     let pesos: [Double]
     let color: Color
+    let boton: String
     let hecha: (SerieHecha) -> Void
     @State private var peso: Double
     @State private var reps: Int
 
     init(inicial: SerieHecha, ejercicio: Ejercicio?, inventario: Inventario, color: Color,
-         hecha: @escaping (SerieHecha) -> Void) {
+         boton: String = "Serie hecha", hecha: @escaping (SerieHecha) -> Void) {
         self.ejercicio = ejercicio
         self.inventario = inventario
         pesos = ejercicio.map { inventario.pesos(para: $0) } ?? []
         self.color = color
+        self.boton = boton
         self.hecha = hecha
         _peso = State(initialValue: inicial.pesoKg ?? 0)
         _reps = State(initialValue: inicial.reps)
@@ -484,7 +535,7 @@ private struct SerieEditor: View {
             if let ejercicio, let montaje = inventario.montaje(peso, para: ejercicio) {
                 Label(montaje, systemImage: "circle.circle").font(.caption).foregroundStyle(.secondary)
             }
-            BotonGrande(texto: "Serie hecha", simbolo: "checkmark", color: color) {
+            BotonGrande(texto: boton, simbolo: "checkmark", color: color) {
                 hecha(SerieHecha(pesoKg: conPeso && peso > 0 ? peso : nil, reps: reps))
             }
         }

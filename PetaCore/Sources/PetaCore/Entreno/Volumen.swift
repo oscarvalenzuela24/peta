@@ -89,6 +89,15 @@ public enum Descarga {
         return mejores
     }
 
+    /// Cuánto ha cambiado la fuerza (1 es igual) de las seis semanas anteriores a las dos últimas.
+    /// `nil` con menos de dos ejercicios que comparar.
+    static func fuerza(_ entrenos: [Entreno], hoy: Date) -> Double? {
+        let ahora = mejores(entrenos, desde: 0, hasta: 14, fin: hoy)
+        let antes = mejores(entrenos, desde: 14, hasta: 56, fin: hoy)
+        let cambios = ahora.compactMap { id, valor in antes[id].map { valor / $0 } }.sorted()
+        return cambios.count >= 2 ? cambios[cambios.count / 2] : nil
+    }
+
     static func mejorando(_ entrenos: [Entreno], hasta fin: Date) -> Bool {
         let ahora = mejores(entrenos, desde: 0, hasta: 14, fin: fin)
         let antes = mejores(entrenos, desde: 14, hasta: 28, fin: fin)

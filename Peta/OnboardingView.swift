@@ -25,6 +25,11 @@ struct OnboardingView: View {
                         TextField("kg", value: $peso, format: .number).keyboardType(.decimalPad)
                     }
                 }
+                Section {
+                    BotonRestaurarCopia()
+                } footer: {
+                    Text("Si ya usabas Peta, recupera aquí tus datos.")
+                }
                 Section("Objetivo") {
                     Picker("Actividad diaria", selection: $actividad) {
                         ForEach(Actividad.allCases, id: \.self) { Text($0.texto) }

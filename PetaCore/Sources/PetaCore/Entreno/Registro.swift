@@ -29,6 +29,8 @@ public struct EjercicioPlan: Codable, Sendable, Equatable {
     public var motivo: String? = nil
     /// El músculo atrasado (`Musculo`) por el que se ha metido, si no es de su grupo.
     public var refuerza: String? = nil
+    /// Los dos ejercicios con el mismo número se alternan.
+    public var pareja: Int? = nil
 }
 
 public struct EjercicioHecho: Codable, Sendable, Equatable {
@@ -77,16 +79,45 @@ public struct EnCurso: Codable, Sendable, Equatable {
         hechas = Array(repeating: [], count: plan.count)
     }
 
-    /// El primer ejercicio al que le quedan series.
+    private func quedan(_ indice: Int) -> Bool {
+        hechas[indice].count < plan[indice].series
+    }
+
+    /// El otro ejercicio de la pareja.
+    public func companero(_ indice: Int) -> Int? {
+        guard let pareja = plan[indice].pareja else { return nil }
+        return plan.indices.first { $0 != indice && plan[$0].pareja == pareja }
+    }
+
+    /// El primer ejercicio al que le quedan series; en pareja, el que lleve menos.
     public var actual: Int? {
-        plan.indices.first { hechas[$0].count < plan[$0].series }
+        guard let primero = plan.indices.first(where: quedan) else { return nil }
+        if let otro = companero(primero), quedan(otro), hechas[otro].count < hechas[primero].count { return otro }
+        return primero
     }
 
     public mutating func marcar(_ indice: Int, serie: SerieHecha, ahora: Date) {
         guard plan.indices.contains(indice) else { return }
         hechas[indice].append(serie)
-        finDescanso = actual == nil || plan[indice].descansoSeg == 0
-            ? nil : ahora.addingTimeInterval(Double(plan[indice].descansoSeg))
+        var descanso = plan[indice].descansoSeg
+        if let otro = companero(indice), descanso > 0, quedan(otro) {
+            // Al pasar al compañero basta con cambiar de sitio; tras los dos, descanso entero.
+            descanso = actual == otro && hechas[otro].count < hechas[indice].count
+                ? 15 : max(descanso, plan[otro].descansoSeg)
+        }
+        finDescanso = actual == nil || descanso == 0 ? nil : ahora.addingTimeInterval(Double(descanso))
+    }
+
+    /// Cambia una serie ya apuntada, o la borra con `nil`.
+    public mutating func corregir(_ indice: Int, serie numero: Int, por nueva: SerieHecha?) {
+        guard plan.indices.contains(indice), hechas[indice].indices.contains(numero) else { return }
+        if let nueva {
+            hechas[indice][numero] = nueva
+        } else {
+            hechas[indice].remove(at: numero)
+            finDescanso = nil
+            if quedan(indice) { sensaciones?[plan[indice].ejercicioId] = nil }
+        }
     }
 
     /// El primer ejercicio terminado del que aún no se ha dicho cómo se sintió.
@@ -104,6 +135,30 @@ public struct EnCurso: Codable, Sendable, Equatable {
     /// La serie que se apunta si no se cambia nada: la anterior o lo planificado.
     public func propuesta(_ indice: Int) -> SerieHecha {
         hechas[indice].last ?? SerieHecha(pesoKg: plan[indice].pesoKg, reps: plan[indice].repsMin)
+    }
+
+    /// La siguiente serie según cómo ha salido la anterior: baja o sube el peso si se ha quedado lejos.
+    public func sugerida(_ indice: Int, inventario: Inventario) -> (serie: SerieHecha, motivo: String?) {
+        let paso = plan[indice]
+        guard quedan(indice), let ultima = hechas[indice].last, let usado = ultima.pesoKg, usado > 0,
+              let ejercicio = Catalogo.ejercicio(paso.ejercicioId), ejercicio.carga != .corporal
+        else { return (propuesta(indice), nil) }
+        let fuerza = usado * (1 + Double(ultima.reps) / 30)
+        let meta = min(paso.repsMin, 10)
+        func kilos(_ valor: Double) -> String { valor.formatted(.number.precision(.fractionLength(0...2))) }
+        if ultima.reps <= meta - 2 {
+            let nuevo = min(Progresion.redondear(fuerza / (1 + Double(meta) / 30), ejercicio: ejercicio, inventario: inventario),
+                            Progresion.bajar(usado, ejercicio: ejercicio, inventario: inventario))
+            if nuevo > 0, nuevo < usado {
+                return (SerieHecha(pesoKg: nuevo, reps: meta), "Te quedaste en \(ultima.reps): baja a \(kilos(nuevo)) kg")
+            }
+        } else if ultima.reps >= paso.repsMax + 3 {
+            let nuevo = Progresion.subir(usado, ejercicio: ejercicio, inventario: inventario)
+            if nuevo > usado, 30 * (fuerza / nuevo - 1) >= Double(paso.repsMin) {
+                return (SerieHecha(pesoKg: nuevo, reps: paso.repsMin), "Te sobró fuerza: sube a \(kilos(nuevo)) kg")
+            }
+        }
+        return (propuesta(indice), nil)
     }
 
     /// `nil` si no se hizo ninguna serie.

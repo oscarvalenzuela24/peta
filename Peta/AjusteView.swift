@@ -36,7 +36,9 @@ struct AjusteView: View {
             horario.sesiones = min(max(estado.rutina.count, 2), 6)
             horario.minutos = estado.rutina[0].duracionMin
         }
-        let calendario = Calendar.current
+        // Las semanas empiezan en lunes, como en el resto de la app.
+        var calendario = Calendar.current
+        calendario.firstWeekday = 2
         var ahora = true
         if horario.trabajo == .diaSiDiaNo {
             ahora = horario.trabaja(.now, calendario)

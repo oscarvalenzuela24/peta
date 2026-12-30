@@ -181,8 +181,8 @@ private let misDiscos = Inventario(barraKg: 10, discos: Discos(
     // Con dos mancuernas, un disco de cada tamaño por extremo; con una, tres.
     #expect(misDiscos.pesos(para: press) == [2, 4.5, 7, 9.5])
     #expect(misDiscos.pesos(para: goblet).last == 24.5)
-    // En la barra van los suyos y los de las mancuernas: 4 de 10 lb, 3 de 2,5 y 3 de 1,25 por lado.
-    #expect(misDiscos.pesos(para: militar).last == 68.79)
+    // En la barra van los suyos y los de las mancuernas: 4 de 10 lb (5 kg), 3 de 2,5 y 3 de 1,25 por lado.
+    #expect(misDiscos.pesos(para: militar).last == 72.5)
     #expect(misDiscos.montaje(9.5, para: press) == "Por lado: 1 de 2,5 kg + 1 de 1,25 kg"
             || misDiscos.montaje(9.5, para: press) == "Por lado: 1 de 2.5 kg + 1 de 1.25 kg")
     #expect(misDiscos.montaje(8, para: press) == nil)

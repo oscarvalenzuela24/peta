@@ -308,6 +308,7 @@ private struct FuerzaView: View {
         if !entrenos.isEmpty {
             Titulo("Entrenos")
             ForEach(entrenos.prefix(30)) { entreno in
+                NavigationLink { EntrenoView(id: entreno.id) } label: {
                 HStack(spacing: 14) {
                     Image(systemName: entreno.grupo.simbolo)
                         .foregroundStyle(entreno.grupo.color)
@@ -321,8 +322,11 @@ private struct FuerzaView: View {
                     Spacer()
                     Text("\(Estadisticas.series(entreno)) series\n\(Estadisticas.volumen(entreno).corto) kg")
                         .font(.caption.bold()).multilineTextAlignment(.trailing).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
                 }
                 .tarjeta()
+                }
+                .buttonStyle(.plain)
                 .contextMenu {
                     Button("Borrar", systemImage: "trash", role: .destructive) {
                         withAnimation { modelo.cambiar { $0.entrenos.removeAll { $0.id == entreno.id } } }

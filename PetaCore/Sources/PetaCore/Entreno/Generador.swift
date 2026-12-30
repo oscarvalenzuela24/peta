@@ -130,6 +130,31 @@ public enum Generador {
         return pasos
     }
 
+    /// Junta de dos en dos ejercicios pequeños de músculos distintos. Uno va sin peso: así no hay que cambiar discos.
+    public static func emparejar(_ pasos: [EjercicioPlan]) -> [EjercicioPlan] {
+        func pequeño(_ paso: EjercicioPlan) -> Ejercicio? {
+            Catalogo.ejercicio(paso.ejercicioId).flatMap { $0.patron.esAccesorio || $0.patron == .core ? $0 : nil }
+        }
+        var resto = pasos
+        var lista: [EjercicioPlan] = []
+        var numero = 0
+        while !resto.isEmpty {
+            var paso = resto.removeFirst()
+            if let uno = pequeño(paso), let i = resto.firstIndex(where: { otro in
+                pequeño(otro).map { $0.patron != uno.patron && ($0.carga == .corporal || uno.carga == .corporal) } ?? false
+            }) {
+                numero += 1
+                var otro = resto.remove(at: i)
+                paso.pareja = numero
+                otro.pareja = numero
+                lista += [paso, otro]
+            } else {
+                lista.append(paso)
+            }
+        }
+        return lista
+    }
+
     /// Si con dos mancuernas armadas no se llega a 15 kg en cada una.
     static func pesaPoco(_ inventario: Inventario) -> Bool {
         guard inventario.discos != nil, let press = Catalogo.ejercicio("press-mancuernas") else { return false }

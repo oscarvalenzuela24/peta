@@ -38,6 +38,11 @@ struct PesadaView: View {
         texto.isEmpty || numero(texto).map(rango.contains) == true
     }
 
+    private var sospecha: String? {
+        guard let kilos = numero(peso), valido(peso, en: 20...300) else { return nil }
+        return Tendencia.sospecha(kilos, fecha: fecha, pesadas: modelo.pesadas.filter { $0.id != original?.id })
+    }
+
     private var sePuedeGuardar: Bool {
         !peso.isEmpty && valido(peso, en: 20...300)
             && Indicador.allCases.allSatisfy { valido(textos[$0] ?? "", en: $0.rango) }
@@ -78,11 +83,16 @@ struct PesadaView: View {
                             Text("IMC \(imc.corto)").font(.subheadline.bold()).foregroundStyle(Tema.menta)
                                 .contentTransition(.numericText())
                         }
+                        if let sospecha {
+                            Label(sospecha, systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption.bold()).foregroundStyle(Tema.ambar).multilineTextAlignment(.center)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     DatePicker("Fecha", selection: $fecha, in: ...Date.now)
                 }
                 seccion("Composición", [.grasa, .musculo, .esqueletico, .agua, .proteina, .hueso, .magra])
+                seccion("Cinta métrica", [.cintura])
                 seccion("Salud", [.visceral, .metabolismo, .edadCorporal, .pulso, .puntuacion])
             }
             .scrollDismissesKeyboard(.interactively)

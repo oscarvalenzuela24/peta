@@ -43,11 +43,17 @@ struct PetaApp: App {
         if modelo.demo == "widgets" || modelo.demo == "directo" {
             GaleriaWidgets(directo: modelo.demo == "directo")
         } else {
-            contenido
+            entrada
         }
         #else
-        contenido
+        entrada
         #endif
+    }
+
+    /// Con un entreno a medias o en las capturas se entra directo.
+    private var entrada: some View {
+        EntradaView(animar: modelo.demo == "entrada" || (modelo.demo == nil && modelo.estado.enCurso == nil),
+                    congelada: modelo.demo == "entrada") { contenido }
     }
 
     @ViewBuilder private var contenido: some View {
@@ -81,6 +87,9 @@ private struct PrincipalView: View {
         #if targetEnvironment(simulator)
         .sheet(isPresented: .constant(modelo.demo == "cambiar")) { CambiarView(ejercicioId: "dominadas") }
         .sheet(isPresented: .constant(modelo.demo == "conexiones")) { NavigationStack { ConexionesView() } }
+        .sheet(isPresented: .constant(modelo.demo == "entreno")) {
+            if let entreno = modelo.estado.entrenos.last { NavigationStack { EntrenoView(id: entreno.id) } }
+        }
         .sheet(isPresented: .constant(modelo.demo == "discos")) { NavigationStack { EquipoView(lugar: .casa) } }
         #endif
         .onChange(of: fase, initial: true) { _, nueva in
@@ -92,8 +101,8 @@ private struct PrincipalView: View {
         .onAppear {
             switch modelo.demo {
             case "rutina", "plantilla", "ejercicios", "detalle": modelo.pestaña = .rutina
-            case "entrenar", "encurso", "primera": modelo.pestaña = .entrenar
-            case "progreso", "fuerza": modelo.pestaña = .progreso
+            case "entrenar", "encurso", "primera", "pareja": modelo.pestaña = .entrenar
+            case "progreso", "fuerza", "entreno": modelo.pestaña = .progreso
             case "ajustes", "conexiones", "discos": modelo.pestaña = .ajustes
             case "pesada", "captura", "analisis": modelo.apuntandoPeso = true
             case "turno", "marcas", "objetivo": modelo.ajustando = true

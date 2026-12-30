@@ -39,6 +39,14 @@ struct AjustesView: View {
                     }
                 }
                 Section {
+                    BotonGuardarCopia()
+                    BotonRestaurarCopia()
+                } header: {
+                    Text("Tus datos")
+                } footer: {
+                    Text("Todo está solo en este iPhone. Guarda una copia en Archivos antes de borrar o cambiar la app.")
+                }
+                Section {
                     Toggle("Avisos de entreno y descanso", isOn: Binding(
                         get: { modelo.estado.avisos },
                         set: { activar in
@@ -153,7 +161,7 @@ struct EquipoView: View {
         let lista = contados?[keyPath: campo] ?? []
         return Section(titulo) {
             ForEach(lista, id: \.texto) { disco in
-                Stepper("\(disco.cantidad) de \(disco.texto)", value: Binding(
+                Stepper("\(disco.cantidad) de \(nombre(disco))", value: Binding(
                     get: { disco.cantidad },
                     set: { cantidad in
                         guard let i = contados?[keyPath: campo].firstIndex(where: { $0.texto == disco.texto }) else {
@@ -169,10 +177,15 @@ struct EquipoView: View {
             Menu("Añadir otro disco", systemImage: "plus") {
                 ForEach(Self.medidas.filter { medida in !lista.contains { $0.texto == medida.texto } }, id: \.texto) {
                     medida in
-                    Button(medida.texto) { contados?[keyPath: campo].append(medida) }
+                    Button(nombre(medida)) { contados?[keyPath: campo].append(medida) }
                 }
             }
         }
+    }
+
+    /// Con libras se ve también en cuántos kilos se cierra.
+    private func nombre(_ disco: Disco) -> String {
+        disco.libras ? "\(disco.texto) = \(disco.textoKg)" : disco.texto
     }
 
     private func escribir(_ pesos: [Double]) -> String {
